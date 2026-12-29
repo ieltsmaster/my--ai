@@ -23,6 +23,7 @@ jobs:
           M=android/app/src/main
           mkdir -p $M/java/com/myai/app $M/res/drawable $M/assets
           cp index.html $M/assets/index.html
+          printf 'org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8\n' > android/gradle.properties
           cat > android/settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
@@ -34,6 +35,7 @@ jobs:
           cat > android/app/build.gradle <<EOF
           plugins { id 'com.android.application' }
           android {
+            compileOptions { encoding 'UTF-8' }
             namespace 'com.myai.app'
             compileSdk 34
             defaultConfig {
@@ -51,7 +53,7 @@ jobs:
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.RECORD_AUDIO"/>
             <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
-            <application android:label="আমার AI" android:icon="@drawable/icon" android:allowBackup="false"
+            <application android:label="VOX AI" android:icon="@drawable/icon" android:allowBackup="false"
                 android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
               <activity android:name=".MainActivity" android:exported="true"
                   android:windowSoftInputMode="adjustResize"
@@ -64,20 +66,11 @@ jobs:
             </application>
           </manifest>
           EOF
-          cat > $M/res/drawable/icon.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
-              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-            <path android:pathData="M26,0H82C96.4,0 108,11.6 108,26V82C108,96.4 96.4,108 82,108H26C11.6,108 0,96.4 0,82V26C0,11.6 11.6,0 26,0Z">
-              <aapt:attr name="android:fillColor">
-                <gradient android:startX="0" android:startY="0" android:endX="108" android:endY="108"
-                    android:startColor="#22D3EE" android:centerColor="#3B82F6" android:endColor="#7C3AED" android:type="linear"/>
-              </aapt:attr>
-            </path>
-            <path android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round"
-                android:pathData="M30,50v12M42,40v32M54,32v48M66,44v24M78,52v8"/>
-            <path android:fillColor="#FFFFFF" android:pathData="M78,22q2,10 12,12q-10,2 -12,12q-2,-10 -12,-12q10,-2 12,-12z"/>
-          </vector>
+          python3 - <<'EOF'
+          import re, base64
+          html = open('index.html', encoding='utf-8').read()
+          m = re.search(r'rel="apple-touch-icon" href="data:image/png;base64,([A-Za-z0-9+/=]+)"', html)
+          open('android/app/src/main/res/drawable/icon.png', 'wb').write(base64.b64decode(m.group(1)))
           EOF
           cat > $M/java/com/myai/app/MainActivity.java <<'EOF'
           package com.myai.app;
@@ -86,15 +79,69 @@ jobs:
           import android.app.Activity;
           import android.content.Intent;
           import android.content.pm.PackageManager;
+          import android.net.Uri;
           import android.os.Bundle;
           import android.view.WindowManager;
           import android.webkit.*;
+          import android.widget.Toast;
           import java.io.IOException;
+          import java.io.OutputStream;
 
           public class MainActivity extends Activity {
               private static final String HOST = "appassets.androidplatform.net";
               private WebView web;
               private PermissionRequest waiting;
+              private ValueCallback<Uri[]> picking;
+              private byte[] toSave;
+
+              public class Bridge {
+                  @JavascriptInterface
+                  public void save(String name, String mime, String base64) {
+                      toSave = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+                      Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                      i.addCategory(Intent.CATEGORY_OPENABLE);
+                      i.setType(mime.split(";")[0]);
+                      i.putExtra(Intent.EXTRA_TITLE, name);
+                      startActivityForResult(i, 3);
+                  }
+
+                  @JavascriptInterface
+                  public void share(String text) {
+                      Intent i = new Intent(Intent.ACTION_SEND);
+                      i.setType("text/plain");
+                      i.putExtra(Intent.EXTRA_TEXT, text);
+                      startActivity(Intent.createChooser(i, null));
+                  }
+              }
+
+              @Override
+              protected void onActivityResult(int code, int result, Intent data) {
+                  super.onActivityResult(code, result, data);
+                  if (code == 3) {
+                      if (result == RESULT_OK && data != null && data.getData() != null && toSave != null) {
+                          try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+                              out.write(toSave);
+                              Toast.makeText(this, "সেভ হয়েছে", Toast.LENGTH_SHORT).show();
+                          } catch (Exception e) {
+                              Toast.makeText(this, "সেভ করা গেল না", Toast.LENGTH_LONG).show();
+                          }
+                      }
+                      toSave = null;
+                      return;
+                  }
+                  if (code != 2 || picking == null) return;
+                  Uri[] uris = null;
+                  if (result == RESULT_OK && data != null) {
+                      if (data.getClipData() != null) {
+                          uris = new Uri[data.getClipData().getItemCount()];
+                          for (int i = 0; i < uris.length; i++) uris[i] = data.getClipData().getItemAt(i).getUri();
+                      } else if (data.getData() != null) {
+                          uris = new Uri[]{data.getData()};
+                      }
+                  }
+                  picking.onReceiveValue(uris);
+                  picking = null;
+              }
 
               @Override
               protected void onCreate(Bundle state) {
@@ -106,6 +153,7 @@ jobs:
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
                   s.setMediaPlaybackRequiresUserGesture(false);
+                  web.addJavascriptInterface(new Bridge(), "AndroidApp");
                   web.setWebViewClient(new WebViewClient() {
                       @Override
                       public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
@@ -124,6 +172,20 @@ jobs:
                       }
                   });
                   web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                          if (picking != null) picking.onReceiveValue(null);
+                          picking = callback;
+                          Intent i = params.createIntent();
+                          if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                          try {
+                              startActivityForResult(i, 2);
+                          } catch (Exception e) {
+                              picking = null;
+                              return false;
+                          }
+                          return true;
+                      }
                       @Override
                       public void onPermissionRequest(PermissionRequest request) {
                           runOnUiThread(() -> {
@@ -168,22 +230,9 @@ jobs:
           EOF
       - name: Build
         run: cd android && gradle assembleDebug --no-daemon
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: my-ai-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk my-ai.apk
-          TAG="apk-${GITHUB_RUN_NUMBER}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" my-ai.apk --clobber
-          else
-            gh release create "$TAG" my-ai.apk \
-              --title "আমার AI (সংস্করণ $GITHUB_RUN_NUMBER)" \
-              --notes "my-ai.apk ডাউনলোড করুন" \
-              --latest
-          fi
+          gh release create "apk-$GITHUB_RUN_NUMBER" my-ai.apk --title "VOX AI (সংস্করণ $GITHUB_RUN_NUMBER)" --notes "my-ai.apk ডাউনলোড করুন" --latest
