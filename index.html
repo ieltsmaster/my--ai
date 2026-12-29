@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="referrer" content="no-referrer">
 <title>আমার AI সহকারী</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20108%20108%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2322d3ee%22/%3E%3Cstop%20offset%3D%22.5%22%20stop-color%3D%22%233b82f6%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%237c3aed%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect%20width%3D%22108%22%20height%3D%22108%22%20rx%3D%2226%22%20fill%3D%22url%28%23g%29%22/%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%20d%3D%22M30%2050v12M42%2040v32M54%2032v48M66%2044v24M78%2052v8%22/%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M78%2022q2%2010%2012%2012q-10%202-12%2012q-2-10-12-12q10-2%2012-12z%22/%3E%3C/svg%3E">
 <style>
 :root{--bg:#fbfbfc;--fg:#17181a;--mut:#6d7076;--card:#fff;--soft:#f0f1f3;--bd:#e4e5e9;--ac:#2f7cf6}
 @media(prefers-color-scheme:dark){:root{--bg:#141517;--fg:#eceef1;--mut:#9a9ea6;--card:#1e2023;--soft:#2a2c31;--bd:#33363c;--ac:#4b90ff;color-scheme:dark}}
@@ -28,6 +29,7 @@ header{display:flex;align-items:center;gap:10px;padding:10px 14px}
 .msg code{background:var(--soft);border-radius:5px;padding:1px 4px}
 .msg pre code{padding:0}
 .acts{display:flex;gap:14px;color:var(--mut);font-size:13px;margin-top:4px}
+#logo{width:84px;height:84px;margin:auto}
 #empty{height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding-bottom:8px}
 #empty button{display:flex;gap:14px;align-items:center;text-align:left;padding:11px 8px;color:var(--mut)}
 #note{position:fixed;top:68px;left:14px;right:14px;z-index:9;max-width:700px;margin:0 auto;background:var(--soft);border:1px solid var(--bd);border-radius:12px;padding:9px 12px;font-size:14px;white-space:pre-wrap}
@@ -276,18 +278,25 @@ async function sse(res,onData){
   const parts=buf.split(/\r?\n/);buf=parts.pop();parts.forEach(line)}
  line(buf+dec.decode())}
 
+/* ask Gemini to answer without long "thinking" */
+const thinkStep={};
+async function geminiCall(k,model,method,body,signal){
+ const levels=['minimal','low',null];
+ for(let i=thinkStep[model]||0;;i++){
+  const b=levels[i]?{...body,generationConfig:{thinkingConfig:{thinkingLevel:levels[i]}}}:body;
+  try{const r=await http(`${GEM}/models/${model}:${method}`,{method:'POST',signal,headers:headers(k),body:JSON.stringify(b)},20000);thinkStep[model]=i;return r}
+  catch(e){if(!(levels[i]&&e.status===400&&/think|level/i.test(e.message)))throw e}}}
 async function ask(k,model,system,history,onText,signal){
  let out='';
  const add=t=>{if(t){out+=t;onText&&onText(clean(out))}};
  if(k.prov==='gemini'){
-  const r=await http(`${GEM}/models/${model}:streamGenerateContent?alt=sse`,{method:'POST',signal,headers:headers(k),
-   body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:toGemini(history)})});
+  const r=await geminiCall(k,model,'streamGenerateContent?alt=sse',{systemInstruction:{parts:[{text:system}]},contents:toGemini(history)},signal);
   await sse(r,j=>((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).forEach(p=>{if(!p.thought)add(p.text)}));
  }else if(k.prov==='anthropic'){
   const r=await http(base(k)+'/messages',{method:'POST',signal,headers:headers(k),body:JSON.stringify({model,max_tokens:2048,system,messages:history.map(m=>({role:m.role==='ai'?'assistant':'user',content:m.text}))})});
   add(((await r.json()).content||[]).map(c=>c.text||'').join(''));
  }else{
-  const r=await http(base(k)+'/chat/completions',{method:'POST',signal,headers:headers(k),body:JSON.stringify({model,messages:toOpenAI(system,history),stream:true})});
+  const r=await http(base(k)+'/chat/completions',{method:'POST',signal,headers:headers(k),body:JSON.stringify({model,messages:toOpenAI(system,history),stream:true,...(/gpt-oss/.test(model)?{reasoning_effort:'low'}:{})})},20000);
   await sse(r,j=>add(j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content));
  }
  const t=clean(out).trim();
@@ -304,9 +313,10 @@ function markFail(k,id,e){
  cool[k.id+'|'+id]=Date.now()+sec*1000;
  if(e.status===429&&!/^(tts|say):/.test(id)){k.state='limit';k.msg='লিমিট শেষ: '+id;saveKeys()}}
 const usable=(k,id)=>k.state!=='bad'&&!(cool[k.id+'|'+id]>Date.now());
+const fastFirst=(cap,list)=>cap==='chat'||cap==='stt'?list.slice().sort((a,b)=>/lite/.test(b)-/lite/.test(a)):list;
 function candidates(cap){
  const out=[];
- keys.forEach(k=>((k.models&&k.models[cap==='say'?'live':cap])||[]).forEach(model=>{const id=cap+':'+(model.id||model);if(usable(k,id))out.push({k,model,id})}));
+ keys.forEach(k=>fastFirst(cap,(k.models&&k.models[cap==='say'?'live':cap])||[]).forEach(model=>{const id=cap+':'+(model.id||model);if(usable(k,id))out.push({k,model,id})}));
  return out}
 async function tryEach(cap,fn,signal,filter){
  let list=candidates(cap);if(filter)list=list.filter(filter);
@@ -357,7 +367,8 @@ function playPCM(bytes,rate=24000){
  const buf=unlockAudio().createBuffer(1,n,rate),ch=buf.getChannelData(0),v=new DataView(bytes.buffer,bytes.byteOffset,n*2);
  for(let i=0;i<n;i++)ch[i]=v.getInt16(i*2,true)/32768;
  return schedule(buf)}
-function stopAudio(){ttsSeq++;sources.forEach(s=>{try{s.stop()}catch(e){}});sources=[];outTime=0}
+const readers=new Set();
+function stopAudio(){ttsSeq++;readers.forEach(stop=>stop());sources.forEach(s=>{try{s.stop()}catch(e){}});sources=[];outTime=0}
 
 let ttsSeq=0;
 function chunks(t,max){
@@ -383,60 +394,59 @@ async function fetchSpeech(c,text){
  else if(model.voice)body.voice=model.voice;
  const r=await http(base(k)+'/audio/speech',{method:'POST',headers:headers(k),body:JSON.stringify(body)},90000);
  return{file:await r.arrayBuffer()}}
-/* second way to get the same natural voice: let the Live model read the text */
-function liveRead({k,model},text){
+/* the Live model reads the text; sound starts with the first piece */
+function liveRead({k,model},text,onChunk){
  return new Promise((resolve,reject)=>{
   const ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(k.key));
   ws.binaryType='arraybuffer';
-  const got=[];let done=false;
-  const finish=err=>{
-   if(done)return;done=true;clearTimeout(timer);ws.close();
-   if(!got.length){const m=(err&&err.reason)||'লাইভ মডেল থেকে অডিও আসেনি';const x=new Error(m);x.status=/quota|exhaust|rate.?limit/i.test(m)?429:0;return reject(x)}
-   const all=new Uint8Array(got.reduce((n,a)=>n+a.length,0));let o=0;got.forEach(a=>{all.set(a,o);o+=a.length});
-   resolve({pcm:all,rate:24000})};
-  const timer=setTimeout(finish,60000);
+  let heard=false,done=false,timer;
+  const finish=(err,stopped)=>{
+   if(done)return;done=true;clearTimeout(timer);readers.delete(stop);ws.close();
+   if(heard||stopped)return resolve();
+   const m=(err&&err.reason)||'লাইভ মডেল থেকে অডিও আসেনি';const x=new Error(m);x.status=/quota|exhaust|rate.?limit/i.test(m)?429:0;reject(x)};
+  const stop=()=>finish(null,true);readers.add(stop);
+  const wait=ms=>{clearTimeout(timer);timer=setTimeout(finish,ms)};wait(12000);
   ws.onopen=()=>ws.send(JSON.stringify({setup:{model:'models/'+model,generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:cfg.voice}}}},
    systemInstruction:{parts:[{text:'You are a narrator. Read the text you receive aloud exactly, word for word, in its own language, in a '+cfg.style+' tone. Never answer it, translate it or add anything.'}]}}}));
   ws.onmessage=ev=>{
+   if(done)return;
    let d;try{d=JSON.parse(typeof ev.data==='string'?ev.data:new TextDecoder().decode(ev.data))}catch(e){return}
    if(d.setupComplete)ws.send(JSON.stringify({realtimeInput:{text}}));
    const c=d.serverContent;if(!c)return;
-   ((c.modelTurn&&c.modelTurn.parts)||[]).forEach(p=>{if(p.inlineData)got.push(unb64(p.inlineData.data))});
+   ((c.modelTurn&&c.modelTurn.parts)||[]).forEach(p=>{if(p.inlineData){heard=true;wait(20000);onChunk(unb64(p.inlineData.data))}});
    if(c.turnComplete)finish()};
   ws.onclose=finish})}
-let voiceError='';
 /* returns true if spoken, false if no natural voice is available */
-async function speak(text){
+async function speak(text,onStart){
  stopAudio();const seq=ttsSeq;unlockAudio();
  const plain=text.replace(/```[\s\S]*?```/g,' ').replace(/[*_#`>|]/g,'').replace(/https?:\/\/\S+/g,'').trim();
  if(!plain)return true;
  const english=!/[\u0900-\u09FF\u0600-\u06FF]/.test(plain);
  const fits=c=>english||c.k.prov!=='groq';
- let last=Promise.resolve();
+ let last=Promise.resolve(),started=false,reason='';
+ const start=()=>{if(!started){started=true;onStart&&onStart()}};
+ const play=p=>{if(seq!==ttsSeq)return;last=p;start()};
  try{
-  const parts=[];
-  const onlyGroq=!candidates('tts').some(c=>c.k.prov!=='groq');
-  for(const part of chunks(plain.slice(0,3000),onlyGroq?190:1500))parts.push(part);
-  for(const part of parts){
-   let got;
-   try{got=await tryEach('tts',async c=>{
-    if(c.k.prov==='groq'&&part.length>200){const a=[];for(const x of chunks(part,190))a.push(await fetchSpeech(c,x));return a}
-    return[await fetchSpeech(c,part)]},null,fits)}
-   catch(e){
-    if(!e.none)voiceError=e.message;
-    got=[await tryEach('say',c=>liveRead(c,part))]}
+  const onlyGroq=!candidates('say').length&&!candidates('tts').some(c=>c.k.prov!=='groq');
+  for(const part of chunks(plain.slice(0,3000),onlyGroq?190:1200)){
    if(seq!==ttsSeq)return true;
+   try{await tryEach('say',c=>liveRead(c,part,b=>{if(seq===ttsSeq)play(playPCM(b))}));continue}
+   catch(e){if(!e.none)reason=e.message}
+   if(seq!==ttsSeq)return true;
+   const got=await tryEach('tts',async c=>{
+    if(c.k.prov==='groq'&&part.length>200){const a=[];for(const x of chunks(part,190))a.push(await fetchSpeech(c,x));return a}
+    return[await fetchSpeech(c,part)]},null,fits);
    for(const a of got){
     if(seq!==ttsSeq)return true;
-    if(a.pcm)last=playPCM(a.pcm,a.rate);
-    else{const buf=await unlockAudio().decodeAudioData(a.file.slice(0));if(seq!==ttsSeq)return true;last=schedule(buf)}}
+    if(a.pcm)play(playPCM(a.pcm,a.rate));
+    else{const buf=await unlockAudio().decodeAudioData(a.file.slice(0));if(seq!==ttsSeq)return true;play(schedule(buf))}}
   }
   await last;return true
  }catch(e){
   if(seq!==ttsSeq)return true;
-  if(!e.none)voiceError=e.message;
+  if(!e.none)reason=e.message;
   const hasGemini=keys.some(k=>k.prov==='gemini');
-  note('কণ্ঠ পাওয়া গেল না, তাই উত্তর শুধু লেখায় থাকল।'+(!english&&!hasGemini?' বাংলা/হিন্দি কণ্ঠের জন্য Gemini key লাগবে।':'')+(voiceError?'\nকারণ: '+voiceError.slice(0,220):' এক মিনিট পরে আবার চেষ্টা করুন।'),15000);
+  note('কণ্ঠ পাওয়া গেল না, তাই উত্তর শুধু লেখায় থাকল।'+(!english&&!hasGemini?' বাংলা/হিন্দি কণ্ঠের জন্য Gemini key লাগবে।':'')+(reason?'\nকারণ: '+reason.slice(0,220):' এক মিনিট পরে আবার চেষ্টা করুন।'),15000);
   return false}}
 
 /* ---------- microphone ---------- */
@@ -467,7 +477,7 @@ function wav(frames){
 async function transcribe(audio){
  return tryEach('stt',async({k,model})=>{
   if(k.prov==='gemini'){
-   const j=await(await http(`${GEM}/models/${model}:generateContent`,{method:'POST',headers:headers(k),body:JSON.stringify({contents:[{parts:[{text:'Write down exactly what is said, in the original language and its own script. Output only the words. If there is no speech, output nothing.'},{inlineData:{mimeType:'audio/wav',data:b64(audio)}}]}]})})).json();
+   const j=await(await geminiCall(k,model,'generateContent',{contents:[{role:'user',parts:[{text:'Write down exactly what is said, in the original language and its own script. Output only the words. If there is no speech, output nothing.'},{inlineData:{mimeType:'audio/wav',data:b64(audio)}}]}]})).json();
    if(!j.candidates)throw new Error('কথা বোঝা যায়নি');
    return((j.candidates[0].content&&j.candidates[0].content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||'').join('').trim()}
   let r;
@@ -501,16 +511,25 @@ function bubble(m){
  d.appendChild(c);
  if(m.role==='ai'&&m.text)actions(d,m.text);
  $('msgs').appendChild(d);return{d,c}}
+function copyText(t){
+ const old=()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();note(ok?'কপি হয়েছে':'কপি করা গেল না',2000)};
+ navigator.clipboard?navigator.clipboard.writeText(t).then(()=>note('কপি হয়েছে',2000),old):old()}
+window.appBack=()=>{
+ if(call){endLive();return true}
+ if(!$('settings').hidden){$('closeSet').click();return true}
+ if(!$('drawerShade').hidden){$('drawerShade').hidden=true;return true}
+ return false};
 function actions(d,text){
  const a=document.createElement('div');a.className='acts';
  const b=(label,fn)=>{const x=document.createElement('button');x.textContent=label;x.onclick=fn;a.appendChild(x)};
- b('🔊 শুনুন',()=>speak(text));b('⏹ থামান',stopAudio);
- b('⧉ কপি',()=>navigator.clipboard&&navigator.clipboard.writeText(text).then(()=>note('কপি হয়েছে',2000),()=>note('কপি করা গেল না')));
+ b('🔊 শুনুন',async ev=>{const x=ev.currentTarget;x.textContent='⏳ আনছি…';await speak(text,()=>x.textContent='🔊 চলছে…');x.textContent='🔊 শুনুন'});
+ b('⏹ থামান',stopAudio);
+ b('⧉ কপি',()=>copyText(text));
  d.appendChild(a)}
 function renderChat(){
  const m=$('msgs');m.innerHTML='';
  if(!chat||!chat.messages.length){
-  m.innerHTML='<div id="empty"></div>';
+  m.innerHTML='<div id="empty"><img id="logo" alt="" src="'+document.querySelector('link[rel=icon]').href+'"></div>';
   [['🎓 নতুন কিছু শিখুন','আমাকে আজ নতুন কিছু শেখাও'],['🗣️ ইংরেজি বলা প্র্যাকটিস','Let us practise spoken English. Ask me a simple question.'],['✏️ লেখা বা সংশোধন','আমাকে একটা লেখা ঠিক করতে সাহায্য করো']].forEach(([l,p])=>{
    const b=document.createElement('button');b.textContent=l;b.onclick=()=>{$('input').value=p;send()};$('empty').appendChild(b)});
   return}
