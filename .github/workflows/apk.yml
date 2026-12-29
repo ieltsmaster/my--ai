@@ -1,0 +1,176 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    paths: [index.html, .github/workflows/apk.yml]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+      - name: Create Android project
+        run: |
+          test -f index.html || { echo "index.html পাওয়া যায়নি"; exit 1; }
+          M=android/app/src/main
+          mkdir -p $M/java/com/myai/app $M/res/drawable $M/assets
+          cp index.html $M/assets/index.html
+          cat > android/settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > android/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+          cat > android/app/build.gradle <<EOF
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.myai.app'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.myai.app'
+              minSdk 26
+              targetSdk 34
+              versionCode $GITHUB_RUN_NUMBER
+              versionName '1.$GITHUB_RUN_NUMBER'
+            }
+          }
+          EOF
+          cat > $M/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+            <application android:label="আমার AI" android:icon="@drawable/icon" android:allowBackup="false"
+                android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true"
+                  android:windowSoftInputMode="adjustResize"
+                  android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > $M/res/drawable/icon.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+              android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:pathData="M26,0H82C96.4,0 108,11.6 108,26V82C108,96.4 96.4,108 82,108H26C11.6,108 0,96.4 0,82V26C0,11.6 11.6,0 26,0Z">
+              <aapt:attr name="android:fillColor">
+                <gradient android:startX="0" android:startY="0" android:endX="108" android:endY="108"
+                    android:startColor="#22D3EE" android:centerColor="#3B82F6" android:endColor="#7C3AED" android:type="linear"/>
+              </aapt:attr>
+            </path>
+            <path android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round"
+                android:pathData="M30,50v12M42,40v32M54,32v48M66,44v24M78,52v8"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M78,22q2,10 12,12q-10,2 -12,12q-2,-10 -12,-12q10,-2 12,-12z"/>
+          </vector>
+          EOF
+          cat > $M/java/com/myai/app/MainActivity.java <<'EOF'
+          package com.myai.app;
+
+          import android.Manifest;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.content.pm.PackageManager;
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import android.webkit.*;
+          import java.io.IOException;
+
+          public class MainActivity extends Activity {
+              private static final String HOST = "appassets.androidplatform.net";
+              private WebView web;
+              private PermissionRequest waiting;
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  web = new WebView(this);
+                  setContentView(web);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                          if (!HOST.equals(r.getUrl().getHost())) return null;
+                          try {
+                              return new WebResourceResponse("text/html", "utf-8", getAssets().open("index.html"));
+                          } catch (IOException e) {
+                              return null;
+                          }
+                      }
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                          if (HOST.equals(r.getUrl().getHost())) return false;
+                          try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) { }
+                          return true;
+                      }
+                  });
+                  web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onPermissionRequest(PermissionRequest request) {
+                          runOnUiThread(() -> {
+                              if (!HOST.equals(request.getOrigin().getHost())) { request.deny(); return; }
+                              if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                  grantMic(request);
+                              } else {
+                                  waiting = request;
+                                  requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+                              }
+                          });
+                      }
+                  });
+                  web.loadUrl("https://" + HOST + "/index.html");
+              }
+
+              private void grantMic(PermissionRequest r) {
+                  r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+              }
+
+              @Override
+              public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+                  if (waiting == null) return;
+                  if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) grantMic(waiting);
+                  else waiting.deny();
+                  waiting = null;
+              }
+
+              @Override
+              public void onBackPressed() {
+                  web.evaluateJavascript("window.appBack && window.appBack()", result -> {
+                      if (!"true".equals(result)) finish();
+                  });
+              }
+
+              @Override
+              protected void onDestroy() {
+                  web.destroy();
+                  super.onDestroy();
+              }
+          }
+          EOF
+      - name: Build
+        run: cd android && gradle assembleDebug --no-daemon
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk my-ai.apk
+          gh release create "apk-$GITHUB_RUN_NUMBER" my-ai.apk --title "আমার AI (সংস্করণ $GITHUB_RUN_NUMBER)" --notes "my-ai.apk ডাউনলোড করুন" --latest
