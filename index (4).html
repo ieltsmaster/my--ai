@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff">
+<meta name="referrer" content="no-referrer">
+<title>আমার AI সহকারী</title>
+<style>
+:root{--bg:#fbfbfc;--fg:#17181a;--mut:#6d7076;--card:#fff;--soft:#f0f1f3;--bd:#e4e5e9;--ac:#2f7cf6}
+@media(prefers-color-scheme:dark){:root{--bg:#141517;--fg:#eceef1;--mut:#9a9ea6;--card:#1e2023;--soft:#2a2c31;--bd:#33363c;--ac:#4b90ff;color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Noto Sans Bengali","Segoe UI",sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+button:disabled{opacity:.45}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+#app{height:100vh;height:100dvh;display:flex;flex-direction:column;max-width:760px;margin:0 auto}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.round{width:46px;height:46px;border-radius:50%;background:var(--card);border:1px solid var(--bd);display:grid;place-items:center;flex:none}
+#pill{margin:0 auto;border-radius:999px;background:var(--soft);padding:6px 14px;font-size:14px;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#msgs{flex:1;overflow-y:auto;padding:8px 16px}
+.msg{margin:12px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.msg.user{margin-left:auto;width:fit-content;max-width:85%;background:var(--soft);padding:9px 15px;border-radius:20px}
+.msg pre{background:var(--soft);padding:10px;border-radius:10px;overflow-x:auto;white-space:pre}
+.msg code{background:var(--soft);border-radius:5px;padding:1px 4px}
+.msg pre code{padding:0}
+.acts{display:flex;gap:14px;color:var(--mut);font-size:13px;margin-top:4px}
+#empty{height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;padding-bottom:8px}
+#empty button{display:flex;gap:14px;align-items:center;text-align:left;padding:11px 8px;color:var(--mut)}
+#note{position:fixed;top:68px;left:14px;right:14px;z-index:9;max-width:700px;margin:0 auto;background:var(--soft);border:1px solid var(--bd);border-radius:12px;padding:9px 12px;font-size:14px;white-space:pre-wrap}
+.composer{margin:4px 12px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:6px;background:var(--card);border:1px solid var(--bd);border-radius:28px;padding:6px}
+.composer textarea{flex:1;min-width:0;border:0;outline:0;resize:none;background:none;color:inherit;font:inherit;max-height:130px;padding:9px 4px 9px 12px}
+.ic{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;flex:none}
+.blue{background:var(--ac);color:#fff}
+.rec{background:#e5484d;color:#fff;animation:beat 1s infinite}
+@keyframes beat{50%{transform:scale(1.1)}}
+.shade{position:fixed;inset:0;background:#0007;z-index:5}
+#drawer{position:absolute;left:0;top:0;bottom:0;width:min(82%,320px);background:var(--card);display:flex;flex-direction:column;padding:14px;gap:8px}
+#list{flex:1;overflow-y:auto}
+.item{display:flex;align-items:center;gap:4px;border-radius:10px}
+.item.on{background:var(--soft)}
+.item button:first-child{flex:1;min-width:0;text-align:left;padding:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item button+button{padding:10px;color:var(--mut)}
+.btn{border-radius:12px;padding:11px 14px;background:var(--soft);font-weight:600}
+.btn.p{background:var(--ac);color:#fff}
+.page{position:fixed;inset:0;background:var(--bg);z-index:6;overflow-y:auto}
+.wrap{max-width:720px;margin:0 auto;padding:14px 14px 40px}
+.top{display:flex;align-items:center;justify-content:space-between}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin:12px 0}
+.box h3{margin:0 0 6px;font-size:17px}
+label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
+.box input:not([type=checkbox]),.box select{width:100%;padding:11px;border-radius:11px;border:1px solid var(--bd);background:var(--card)}
+.help{font-size:13px;color:var(--mut);margin:6px 0}
+.key{border:1px solid var(--bd);border-radius:12px;padding:10px;margin-top:10px}
+.key .st{font-weight:700;margin:4px 0}
+.ok{color:#168a45}.bad{color:#d93036}.wait{color:#b07400}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.row .btn{font-size:14px;padding:8px 12px}
+#live{position:fixed;inset:0;z-index:4;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding:20px 16px calc(24px + env(safe-area-inset-bottom));text-align:center}
+#orbWrap{flex:1;display:grid;place-items:center;min-height:180px}
+#orb{width:170px;height:170px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#cfe3ff,#2f7cf6 65%,#1b4fb0);transition:transform .08s linear;box-shadow:0 0 50px #2f7cf655}
+#orb.think{animation:beat 1s infinite}
+#cap{width:100%;max-width:640px;height:26vh;overflow-y:auto;text-align:left;font-size:15px}
+#cap p{margin:6px 0}#cap b{color:var(--mut);font-size:12px;display:block}
+.ctrl{display:flex;gap:28px;margin-top:14px}
+.ctrl button{width:64px;height:64px;border-radius:50%;background:var(--soft);display:grid;place-items:center}
+.ctrl .end{background:#e5484d;color:#fff}
+.ctrl .off{background:var(--fg);color:var(--bg)}
+</style>
+</head>
+<body>
+<div id="app">
+ <header>
+  <button class="round" id="menuBtn" aria-label="মেনু"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 16h10"/></svg></button>
+  <button id="pill">⚙️ API key যোগ করুন</button>
+  <button class="round" id="newBtn" aria-label="নতুন চ্যাট"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button>
+ </header>
+ <main id="msgs"></main>
+ <div id="note" hidden></div>
+ <div class="composer">
+  <textarea id="input" rows="1" placeholder="যেকোনো কিছু জিজ্ঞেস করুন"></textarea>
+  <button class="ic" id="dictBtn" aria-label="মুখে বলে লিখুন"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+  <button class="ic blue" id="mainBtn" aria-label="লাইভ কথা"></button>
+ </div>
+</div>
+
+<div class="shade" id="drawerShade" hidden>
+ <nav id="drawer">
+  <button class="btn p" id="newBtn2">＋ নতুন চ্যাট</button>
+  <div id="list"></div>
+  <button class="btn" id="settingsBtn">⚙️ সেটিংস ও API key</button>
+ </nav>
+</div>
+
+<div class="page" id="settings" hidden><div class="wrap">
+ <div class="top"><h2>সেটিংস</h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
+ <div class="box">
+  <h3>নতুন API key যোগ করুন</h3>
+  <input id="keyInput" type="password" placeholder="এখানে API key পেস্ট করুন" autocomplete="off">
+  <label for="provSel">কোম্পানি</label>
+  <select id="provSel"></select>
+  <div id="urlRow" hidden><label for="urlInput">Base URL (https://…/v1)</label><input id="urlInput" type="url"></div>
+  <div class="row"><button class="btn p" id="addBtn">টেস্ট করে যোগ করুন</button></div>
+  <div id="addMsg" class="help"></div>
+  <p class="help">ফ্রি key: Gemini → aistudio.google.com · Groq → console.groq.com · OpenRouter → openrouter.ai<br>Key শুধু এই ব্রাউজারে থাকে আর শুধু সেই কোম্পানির কাছে যায়। অন্যের ফোনে key বসাবেন না।</p>
+ </div>
+ <div class="box">
+  <h3>আপনার key গুলো</h3>
+  <p class="help">ওপরেরটা আগে ব্যবহার হয়। লিমিট শেষ হলে পরেরটা নিজে থেকে ধরে।</p>
+  <div id="keys"></div>
+  <div class="row"><button class="btn" id="testAll">সবগুলো আবার টেস্ট করুন</button></div>
+ </div>
+ <div class="box">
+  <h3>কথা বলার ধরন</h3>
+  <label for="voice">কণ্ঠ</label><select id="voice"></select>
+  <div class="row"><button class="btn" id="sample">▶ কণ্ঠ শুনুন</button></div>
+  <label for="style">বলার ভঙ্গি</label>
+  <select id="style"><option value="friendly and natural">বন্ধুর মতো স্বাভাবিক</option><option value="warm and expressive">আন্তরিক ও আবেগী</option><option value="calm and gentle">শান্ত ও নরম</option><option value="professional and clear">পেশাদার ও স্পষ্ট</option><option value="lively and conversational">প্রাণবন্ত</option></select>
+  <label for="lang">ভাষা</label>
+  <select id="lang"><option value="auto">অটো (আমি যে ভাষায় বলি)</option><option value="Bengali">সব সময় বাংলা</option><option value="English">সব সময় English</option><option value="Hindi">সব সময় हिन्दी</option></select>
+  <label><input type="checkbox" id="autoRead"> টাইপ করা প্রশ্নের উত্তরও পড়ে শোনাও</label>
+ </div>
+</div></div>
+
+<div id="live" hidden>
+ <div id="liveMode" class="help"></div>
+ <div id="orbWrap"><div id="orb"></div></div>
+ <div id="liveState" aria-live="polite"></div>
+ <div id="cap"></div>
+ <div class="ctrl">
+  <button id="muteBtn" aria-label="মাইক বন্ধ/চালু"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+  <button class="end" id="endBtn" aria-label="কল শেষ"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+ </div>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('myai_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},
+ set(k,v){try{localStorage.setItem('myai_'+k,JSON.stringify(v))}catch(e){note('ব্রাউজারে সেভ করা যাচ্ছে না।')}}};
+
+/* ---------- providers ---------- */
+const GEM='https://generativelanguage.googleapis.com/v1beta';
+const PROVIDERS={
+ gemini:{name:'Google Gemini',base:GEM},
+ groq:{name:'Groq',base:'https://api.groq.com/openai/v1'},
+ openrouter:{name:'OpenRouter',base:'https://openrouter.ai/api/v1'},
+ openai:{name:'OpenAI (পেইড)',base:'https://api.openai.com/v1'},
+ anthropic:{name:'Anthropic Claude (পেইড)',base:'https://api.anthropic.com/v1'},
+ cerebras:{name:'Cerebras',base:'https://api.cerebras.ai/v1'},
+ mistral:{name:'Mistral',base:'https://api.mistral.ai/v1'},
+ deepseek:{name:'DeepSeek',base:'https://api.deepseek.com/v1'},
+ xai:{name:'xAI Grok',base:'https://api.x.ai/v1'},
+ custom:{name:'অন্য (OpenAI-compatible)',base:''}};
+function detect(k){
+ if(/^(AIza|AQ\.)/.test(k))return'gemini';
+ if(k.startsWith('gsk_'))return'groq';
+ if(k.startsWith('sk-or-'))return'openrouter';
+ if(k.startsWith('sk-ant-'))return'anthropic';
+ if(k.startsWith('csk-'))return'cerebras';
+ if(k.startsWith('xai-'))return'xai';
+ if(k.startsWith('sk-'))return'openai';
+ return''}
+
+/* ---------- voices ---------- */
+const FEMALE='Aoede Kore Leda Zephyr Callirrhoe Autonoe Despina Erinome Laomedeia Achernar Gacrux Pulcherrima Vindemiatrix Sulafat'.split(' ');
+const MALE='Puck Charon Fenrir Orus Enceladus Iapetus Umbriel Algieba Algenib Rasalgethi Alnilam Schedar Achird Zubenelgenubi Sadachbia Sadaltager'.split(' ');
+const VOICES=FEMALE.concat(MALE);
+
+/* ---------- state ---------- */
+let keys=store.get('keys',[]);
+let cfg=Object.assign({voice:'Aoede',style:'friendly and natural',lang:'auto',autoRead:false},store.get('cfg',{}));
+let chats=store.get('chats',[]);
+let chat=chats[0]||null;
+const cool={};                        // "keyId|model" -> time until usable
+let chatAbort=null,busy=false;
+
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const saveKeys=()=>store.set('keys',keys);
+const saveChats=()=>{chats=chats.slice(0,30);store.set('chats',chats)};
+const saveCfg=()=>store.set('cfg',cfg);
+function note(t,ms=7000){const n=$('note');n.textContent=t;n.hidden=!t;clearTimeout(note.t);if(t&&ms)note.t=setTimeout(()=>n.hidden=true,ms)}
+
+/* ---------- HTTP ---------- */
+function headers(k,json=true){
+ const h=json?{'Content-Type':'application/json'}:{};
+ if(k.prov==='gemini')h['x-goog-api-key']=k.key;
+ else if(k.prov==='anthropic'){h['x-api-key']=k.key;h['anthropic-version']='2023-06-01';h['anthropic-dangerous-direct-browser-access']='true'}
+ else h.Authorization='Bearer '+k.key;
+ return h}
+const base=k=>k.prov==='custom'?k.url:PROVIDERS[k.prov].base;
+async function http(url,opt={},ms=45000){
+ const ctl=new AbortController();let timed=false;
+ const timer=setTimeout(()=>{timed=true;ctl.abort()},ms);
+ const outer=opt.signal;
+ if(outer){if(outer.aborted)ctl.abort();else outer.addEventListener('abort',()=>ctl.abort())}
+ let r;
+ try{r=await fetch(url,{...opt,signal:ctl.signal})}
+ catch(e){clearTimeout(timer);if(outer&&outer.aborted)throw e;const x=new Error(timed?'সার্ভার সময়মতো উত্তর দেয়নি':'নেটওয়ার্ক সমস্যা, ইন্টারনেট দেখুন');x.status=0;throw x}
+ clearTimeout(timer);                  // headers arrived; long streams are allowed
+ if(!r.ok){
+  let m='';try{const j=await r.json();const er=Array.isArray(j)?j[0]&&j[0].error:j.error;m=(er&&(er.message||er))||j.message||''}catch(e){}
+  const x=new Error(typeof m==='string'&&m?m:'HTTP '+r.status);x.status=r.status;x.retry=+r.headers.get('retry-after')||0;throw x}
+ return r}
+
+/* ---------- key test & model discovery ---------- */
+const rank=(list,prefs)=>{const score=m=>{const i=prefs.findIndex(p=>p.test(m));return i<0?prefs.length:i};return list.slice().sort((a,b)=>score(a)-score(b))};
+async function discover(k){
+ const m={chat:[],live:[],tts:[],stt:[]};
+ if(k.prov==='gemini'){
+  const j=await(await http(GEM+'/models?pageSize=1000',{headers:headers(k,false)})).json();
+  const all=(j.models||[]).map(x=>({n:x.name.replace('models/',''),g:x.supportedGenerationMethods||[]}));
+  const gen=all.filter(x=>x.g.includes('generateContent')).map(x=>x.n);
+  const text=gen.filter(n=>/^gemini-/.test(n)&&/flash/.test(n)&&!/tts|image|live|audio|embed|transcribe|translate|robot|computer|omni|banana/.test(n));
+  m.chat=rank(text,[/^gemini-3\.8-flash$/,/^gemini-3\.6-flash$/,/^gemini-3\.5-flash-lite$/,/^gemini-3\.1-flash-lite$/,/flash-latest/]).slice(0,5);
+  m.live=rank(all.filter(x=>x.g.includes('bidiGenerateContent')&&/live/.test(x.n)&&!/translate|transcribe|duplex|lyria/.test(x.n)).map(x=>x.n),[/^gemini-4-live$/,/^gemini-live-1$/,/^gemini-3\.8-live$/]).slice(0,4);
+  m.tts=rank(gen.filter(n=>/tts/.test(n)),[/^gemini-3\.8-flash-lite-tts$/,/^gemini-3\.8-flash-tts$/,/flash/]).slice(0,3);
+  m.stt=m.chat.slice(0,3);
+ }else if(k.prov==='openrouter'){
+  await http(base(k)+'/key',{headers:headers(k,false)});       // /models is public, so check the key itself
+  const get=async q=>{try{return(await(await http(base(k)+'/models'+q,{headers:headers(k,false)})).json()).data||[]}catch(e){return[]}};
+  const free=a=>a.filter(x=>x.id.endsWith(':free')||x.id==='openrouter/free');
+  const chatList=free(await get('')).map(x=>x.id).filter(n=>!/embed|rerank|guard|safety|decision|toolcall|coder|code/.test(n));
+  m.chat=rank(chatList,[/gemma-4/,/^openrouter\/free$/,/gpt-oss/,/qwen/]).slice(0,6);
+  if(!m.chat.length)m.chat=['openrouter/free'];
+  m.tts=free(await get('?output_modalities=speech')).map(x=>({id:x.id,voice:(x.supported_voices||[])[0]||''})).slice(0,2);
+  m.stt=free(await get('?output_modalities=transcription')).map(x=>x.id).slice(0,2);
+ }else{
+  const j=await(await http(base(k)+'/models',{headers:headers(k,false)})).json();
+  const ids=(j.data||j.models||[]).map(x=>x.id||x.name).filter(Boolean);
+  const text=ids.filter(n=>!/whisper|tts|orpheus|embed|guard|safeguard|moderation|image|dall|sora|realtime|audio|transcribe|rerank|ocr|search|instruct$|codex/i.test(n));
+  if(k.prov==='groq'){
+   m.chat=rank(text,[/gpt-oss-120b/,/qwen/,/gpt-oss-20b/]).slice(0,4);
+   m.stt=rank(ids.filter(n=>/whisper/.test(n)),[/turbo/]);
+   m.tts=ids.filter(n=>/orpheus.*english/.test(n)).map(id=>({id}));
+  }else if(k.prov==='openai'){
+   const g=text.filter(n=>/^(gpt|o\d)/.test(n));
+   m.chat=rank(g,[/luna/,/mini/,/nano/]).slice(0,4);
+   m.stt=rank(ids.filter(n=>/transcribe$|whisper/.test(n)&&!/realtime|diarize/.test(n)),[/mini.*transcribe/,/whisper/]).slice(0,2);
+   m.tts=rank(ids.filter(n=>/tts/.test(n)),[/mini/]).slice(0,2).map(id=>({id}));
+  }else m.chat=rank(text,[/flash|small|mini|fast|haiku|instant/i]).slice(0,4);
+ }
+ if(!m.chat.length)throw new Error('এই key দিয়ে ব্যবহারযোগ্য কোনো চ্যাট মডেল পাওয়া যায়নি');
+ return m}
+
+async function testKey(k){
+ k.state='testing';k.msg='';renderKeys();
+ try{
+  k.models=await discover(k);
+  Object.keys(cool).forEach(c=>{if(c.startsWith(k.id+'|'))delete cool[c]});
+  let last;
+  for(const model of k.models.chat){
+   try{await ask(k,model,'Reply with OK.',[{role:'user',text:'Hi'}]);
+    k.models.chat=[model].concat(k.models.chat.filter(x=>x!==model));last=null;break}
+   catch(e){last=e;if(e.status===401||e.status===403)break}
+  }
+  if(last)throw last;
+  k.state='ok';k.msg=k.models.chat[0]
+ }catch(e){
+  k.state=e.status===429?'limit':'bad';
+  k.msg=(e.status===401||e.status===403||(e.status===400&&/api.?key/i.test(e.message)))?'Key ভুল বা অনুমতি নেই':e.message.slice(0,160)}
+ if(keys.includes(k)){saveKeys();renderKeys()}}
+
+/* ---------- text generation ---------- */
+function toOpenAI(system,history){return[{role:'system',content:system}].concat(history.map(m=>({role:m.role==='ai'?'assistant':'user',content:m.text})))}
+function toGemini(history){return history.map(m=>({role:m.role==='ai'?'model':'user',parts:[{text:m.text}]}))}
+const clean=t=>t.replace(/<think>[\s\S]*?(<\/think>|$)/g,'');
+
+async function sse(res,onData){
+ const rd=res.body.getReader(),dec=new TextDecoder();let buf='';
+ const line=l=>{if(!l.startsWith('data:'))return;const d=l.slice(5).trim();if(!d||d==='[DONE]')return;let j;try{j=JSON.parse(d)}catch(e){return}if(j.error)throw new Error(j.error.message||'stream error');onData(j)};
+ for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
+  const parts=buf.split(/\r?\n/);buf=parts.pop();parts.forEach(line)}
+ line(buf+dec.decode())}
+
+async function ask(k,model,system,history,onText,signal){
+ let out='';
+ const add=t=>{if(t){out+=t;onText&&onText(clean(out))}};
+ if(k.prov==='gemini'){
+  const r=await http(`${GEM}/models/${model}:streamGenerateContent?alt=sse`,{method:'POST',signal,headers:headers(k),
+   body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:toGemini(history)})});
+  await sse(r,j=>((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).forEach(p=>{if(!p.thought)add(p.text)}));
+ }else if(k.prov==='anthropic'){
+  const r=await http(base(k)+'/messages',{method:'POST',signal,headers:headers(k),body:JSON.stringify({model,max_tokens:2048,system,messages:history.map(m=>({role:m.role==='ai'?'assistant':'user',content:m.text}))})});
+  add(((await r.json()).content||[]).map(c=>c.text||'').join(''));
+ }else{
+  const r=await http(base(k)+'/chat/completions',{method:'POST',signal,headers:headers(k),body:JSON.stringify({model,messages:toOpenAI(system,history),stream:true})});
+  await sse(r,j=>add(j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content));
+ }
+ const t=clean(out).trim();
+ if(!t)throw new Error('খালি উত্তর এসেছে');
+ return t}
+
+/* ---------- failover ---------- */
+function markFail(k,id,e){
+ let sec=60;
+ if(e.status===429)sec=e.retry||(/per.?day|daily|\brpd\b|quota/i.test(e.message)?900:60);
+ else if(e.status===401||e.status===403){sec=300;k.state='bad';k.msg=e.message.slice(0,160);saveKeys()}
+ else if(e.status===404||e.status===400)sec=600;
+ else sec=15;
+ cool[k.id+'|'+id]=Date.now()+sec*1000;
+ if(e.status===429&&!/^(tts|say):/.test(id)){k.state='limit';k.msg='লিমিট শেষ: '+id;saveKeys()}}
+const usable=(k,id)=>k.state!=='bad'&&!(cool[k.id+'|'+id]>Date.now());
+function candidates(cap){
+ const out=[];
+ keys.forEach(k=>((k.models&&k.models[cap==='say'?'live':cap])||[]).forEach(model=>{const id=cap+':'+(model.id||model);if(usable(k,id))out.push({k,model,id})}));
+ return out}
+async function tryEach(cap,fn,signal,filter){
+ let list=candidates(cap);if(filter)list=list.filter(filter);
+ let last;
+ const dead=new Set();
+ for(const c of list){
+  if(dead.has(c.k.id))continue;
+  try{const v=await fn(c);if(c.k.state!=='ok'){c.k.state='ok';c.k.msg=c.model.id||c.model;saveKeys()}updatePill(c.k);return v}
+  catch(e){if(signal&&signal.aborted)throw e;last=e;markFail(c.k,c.id,e);if(e.status===401||e.status===403)dead.add(c.k.id)}
+ }
+ const x=new Error(last?`সব key চেষ্টা করেও হলো না। শেষ সমস্যা: ${last.message.slice(0,200)}`:
+  (keys.length?'এখন ব্যবহার করার মতো কোনো key বা মডেল নেই। একটু পরে চেষ্টা করুন বা নতুন key যোগ করুন।':'আগে সেটিংসে গিয়ে একটা API key যোগ করুন।'));
+ x.none=!list.length;throw x}
+
+/* ---------- prompt & voice commands ---------- */
+function systemPrompt(live){
+ const lang=cfg.lang==='auto'
+  ?"Always reply in the language of the user's latest message (Bengali, English, Hindi or any other). Switch immediately when they switch. But if the user explicitly asks you to speak a particular language, use that language from then on, even if they keep writing in another one, until they ask otherwise. Bengali written in Latin letters counts as Bengali: answer in Bengali script."
+  :`Always reply in ${cfg.lang}.`;
+ let s=`You are a warm, helpful voice and chat assistant. Speaking style: ${cfg.style}. ${lang} Your current voice is ${cfg.voice} (${FEMALE.includes(cfg.voice)?'female':'male'}).`;
+ if(live)s+=` You are in a live spoken conversation: keep answers short and natural, with natural pronunciation and no lists or markdown.`;
+ return s}
+const VOICE_RULE=` If and only if the user asks you to change your voice, end your reply with [[voice:NAME]], where NAME is one of: female voices ${FEMALE.join(', ')}; male voices ${MALE.join(', ')}. Never mention this tag.`;
+const VOICE_TAG=/\[\[voice:\s*([A-Za-z]+)\s*\]\]/i;
+const stripTag=t=>t.replace(/\[\[[^\]]*(\]\])?$/,'').replace(/\[\[voice:[^\]]*\]\]/gi,'').trim();
+function setVoice(name){
+ const v=VOICES.find(x=>x.toLowerCase()===String(name).toLowerCase());
+ if(!v)return false;cfg.voice=v;$('voice').value=v;saveCfg();return true}
+async function reply(history,onText,signal,live){
+ const full=await tryEach('chat',c=>ask(c.k,c.model,systemPrompt(live)+VOICE_RULE,history.slice(-20),t=>onText&&onText(stripTag(t)),signal),signal);
+ const m=full.match(VOICE_TAG);if(m)setVoice(m[1]);
+ return stripTag(full)||'ঠিক আছে।'}
+
+/* ---------- audio ---------- */
+let outCtx=null,outTime=0,sources=[];
+function unlockAudio(){
+ if(!outCtx||outCtx.state==='closed')outCtx=new(window.AudioContext||window.webkitAudioContext)();
+ if(outCtx.state==='suspended')outCtx.resume().catch(()=>{});
+ return outCtx}
+function b64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));return btoa(s)}
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function schedule(buffer){
+ const ctx=unlockAudio(),src=ctx.createBufferSource();src.buffer=buffer;src.connect(ctx.destination);
+ const at=Math.max(ctx.currentTime+.03,outTime);src.start(at);outTime=at+buffer.duration;sources.push(src);
+ return new Promise(res=>{src.onended=()=>{sources=sources.filter(x=>x!==src);res()}})}
+function playPCM(bytes,rate=24000){
+ const n=bytes.length>>1;if(!n)return Promise.resolve();
+ const buf=unlockAudio().createBuffer(1,n,rate),ch=buf.getChannelData(0),v=new DataView(bytes.buffer,bytes.byteOffset,n*2);
+ for(let i=0;i<n;i++)ch[i]=v.getInt16(i*2,true)/32768;
+ return schedule(buf)}
+function stopAudio(){ttsSeq++;sources.forEach(s=>{try{s.stop()}catch(e){}});sources=[];outTime=0}
+
+let ttsSeq=0;
+function chunks(t,max){
+ const out=[];let cur='';
+ for(const piece of t.match(/[^.!?।\n]+[.!?।\n]*\s*/g)||[t]){
+  let p=piece;
+  if(cur&&(cur+p).length>max){out.push(cur);cur=''}
+  while(p.length>max){let i=p.lastIndexOf(' ',max);if(i<1)i=max;out.push(p.slice(0,i));p=p.slice(i)}
+  cur+=p}
+ out.push(cur);return out.map(x=>x.trim()).filter(Boolean)}
+async function fetchSpeech(c,text){
+ const{k,model}=c;
+ if(k.prov==='gemini'){
+  const j=await(await http(`${GEM}/models/${model}:generateContent`,{method:'POST',headers:headers(k),body:JSON.stringify({contents:[{role:'user',parts:[{text}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:cfg.voice}}}}})},90000)).json();
+  const p=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).find(x=>x.inlineData);
+  if(!p)throw new Error('অডিও পাওয়া যায়নি');
+  const bytes=unb64(p.inlineData.data);
+  if(String.fromCharCode(...bytes.subarray(0,4))==='RIFF')return{file:bytes.buffer};
+  return{pcm:bytes,rate:+((p.inlineData.mimeType||'').match(/rate=(\d+)/)||[0,24000])[1]}}
+ const female=FEMALE.includes(cfg.voice),body={model:model.id,input:text,response_format:'mp3'};
+ if(k.prov==='groq'){body.voice=female?'hannah':'daniel';body.response_format='wav'}
+ else if(k.prov==='openai')body.voice=female?'nova':'onyx';
+ else if(model.voice)body.voice=model.voice;
+ const r=await http(base(k)+'/audio/speech',{method:'POST',headers:headers(k),body:JSON.stringify(body)},90000);
+ return{file:await r.arrayBuffer()}}
+/* second way to get the same natural voice: let the Live model read the text */
+function liveRead({k,model},text){
+ return new Promise((resolve,reject)=>{
+  const ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(k.key));
+  ws.binaryType='arraybuffer';
+  const got=[];let done=false;
+  const finish=err=>{
+   if(done)return;done=true;clearTimeout(timer);ws.close();
+   if(!got.length){const m=(err&&err.reason)||'লাইভ মডেল থেকে অডিও আসেনি';const x=new Error(m);x.status=/quota|exhaust|rate.?limit/i.test(m)?429:0;return reject(x)}
+   const all=new Uint8Array(got.reduce((n,a)=>n+a.length,0));let o=0;got.forEach(a=>{all.set(a,o);o+=a.length});
+   resolve({pcm:all,rate:24000})};
+  const timer=setTimeout(finish,60000);
+  ws.onopen=()=>ws.send(JSON.stringify({setup:{model:'models/'+model,generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:cfg.voice}}}},
+   systemInstruction:{parts:[{text:'You are a narrator. Read the text you receive aloud exactly, word for word, in its own language, in a '+cfg.style+' tone. Never answer it, translate it or add anything.'}]}}}));
+  ws.onmessage=ev=>{
+   let d;try{d=JSON.parse(typeof ev.data==='string'?ev.data:new TextDecoder().decode(ev.data))}catch(e){return}
+   if(d.setupComplete)ws.send(JSON.stringify({realtimeInput:{text}}));
+   const c=d.serverContent;if(!c)return;
+   ((c.modelTurn&&c.modelTurn.parts)||[]).forEach(p=>{if(p.inlineData)got.push(unb64(p.inlineData.data))});
+   if(c.turnComplete)finish()};
+  ws.onclose=finish})}
+let voiceError='';
+/* returns true if spoken, false if no natural voice is available */
+async function speak(text){
+ stopAudio();const seq=ttsSeq;unlockAudio();
+ const plain=text.replace(/```[\s\S]*?```/g,' ').replace(/[*_#`>|]/g,'').replace(/https?:\/\/\S+/g,'').trim();
+ if(!plain)return true;
+ const english=!/[\u0900-\u09FF\u0600-\u06FF]/.test(plain);
+ const fits=c=>english||c.k.prov!=='groq';
+ let last=Promise.resolve();
+ try{
+  const parts=[];
+  const onlyGroq=!candidates('tts').some(c=>c.k.prov!=='groq');
+  for(const part of chunks(plain.slice(0,3000),onlyGroq?190:1500))parts.push(part);
+  for(const part of parts){
+   let got;
+   try{got=await tryEach('tts',async c=>{
+    if(c.k.prov==='groq'&&part.length>200){const a=[];for(const x of chunks(part,190))a.push(await fetchSpeech(c,x));return a}
+    return[await fetchSpeech(c,part)]},null,fits)}
+   catch(e){
+    if(!e.none)voiceError=e.message;
+    got=[await tryEach('say',c=>liveRead(c,part))]}
+   if(seq!==ttsSeq)return true;
+   for(const a of got){
+    if(seq!==ttsSeq)return true;
+    if(a.pcm)last=playPCM(a.pcm,a.rate);
+    else{const buf=await unlockAudio().decodeAudioData(a.file.slice(0));if(seq!==ttsSeq)return true;last=schedule(buf)}}
+  }
+  await last;return true
+ }catch(e){
+  if(seq!==ttsSeq)return true;
+  if(!e.none)voiceError=e.message;
+  const hasGemini=keys.some(k=>k.prov==='gemini');
+  note('কণ্ঠ পাওয়া গেল না, তাই উত্তর শুধু লেখায় থাকল।'+(!english&&!hasGemini?' বাংলা/হিন্দি কণ্ঠের জন্য Gemini key লাগবে।':'')+(voiceError?'\nকারণ: '+voiceError.slice(0,220):' এক মিনিট পরে আবার চেষ্টা করুন।'),15000);
+  return false}}
+
+/* ---------- microphone ---------- */
+async function openMic(onFrame){
+ if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)
+  throw new Error('মাইক চালাতে অ্যাপটা https ঠিকানা থেকে খুলতে হবে (যেমন GitHub Pages)।');
+ const ctx=new(window.AudioContext||window.webkitAudioContext)();
+ let stream;
+ try{stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+ catch(e){ctx.close();throw new Error(e.name==='NotAllowedError'?'মাইকের অনুমতি দিন: ঠিকানার পাশের 🔒 চিহ্ন থেকে Microphone → Allow।':'মাইক চালু করা গেল না: '+e.message)}
+ await ctx.resume();
+ const src=ctx.createMediaStreamSource(stream),proc=ctx.createScriptProcessor(4096,1,1),mute=ctx.createGain();
+ mute.gain.value=0;
+ proc.onaudioprocess=ev=>{
+  const x=ev.inputBuffer.getChannelData(0),ratio=ctx.sampleRate/16000,n=Math.floor(x.length/ratio),out=new Int16Array(n);
+  let sum=0;
+  for(let i=0;i<n;i++){const a=Math.floor(i*ratio),b=Math.max(a+1,Math.floor((i+1)*ratio));let s=0;for(let j=a;j<b&&j<x.length;j++)s+=x[j];s=Math.max(-1,Math.min(1,s/(b-a)));sum+=s*s;out[i]=s*32767}
+  onFrame(out,Math.sqrt(sum/(n||1)))};
+ src.connect(proc);proc.connect(mute);mute.connect(ctx.destination);
+ return{close(){proc.onaudioprocess=null;src.disconnect();proc.disconnect();stream.getTracks().forEach(t=>t.stop());ctx.close().catch(()=>{})}}}
+function wav(frames){
+ const len=frames.reduce((a,f)=>a+f.length,0),b=new ArrayBuffer(44+len*2),v=new DataView(b);
+ const str=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+ str(0,'RIFF');v.setUint32(4,36+len*2,true);str(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+ v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,len*2,true);
+ let o=44;frames.forEach(f=>f.forEach(s=>{v.setInt16(o,s,true);o+=2}));
+ return new Uint8Array(b)}
+async function transcribe(audio){
+ return tryEach('stt',async({k,model})=>{
+  if(k.prov==='gemini'){
+   const j=await(await http(`${GEM}/models/${model}:generateContent`,{method:'POST',headers:headers(k),body:JSON.stringify({contents:[{parts:[{text:'Write down exactly what is said, in the original language and its own script. Output only the words. If there is no speech, output nothing.'},{inlineData:{mimeType:'audio/wav',data:b64(audio)}}]}]})})).json();
+   if(!j.candidates)throw new Error('কথা বোঝা যায়নি');
+   return((j.candidates[0].content&&j.candidates[0].content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||'').join('').trim()}
+  let r;
+  if(k.prov==='openrouter')r=await http(base(k)+'/audio/transcriptions',{method:'POST',headers:headers(k),body:JSON.stringify({model,input_audio:{data:b64(audio),format:'wav'}})});
+  else{const f=new FormData();f.append('file',new Blob([audio],{type:'audio/wav'}),'speech.wav');f.append('model',model);r=await http(base(k)+'/audio/transcriptions',{method:'POST',headers:headers(k,false),body:f})}
+  return((await r.json()).text||'').trim()})}
+/* collects one utterance: ends after silence */
+function utterance(onDone){
+ let frames=[],pre=[],talking=false,quiet=0,loud=0,floor=.008;
+ return{reset(){frames=[];pre=[];talking=false;quiet=loud=0},
+  flush(){if(talking){const f=frames;this.reset();onDone(f)}},
+  push(pcm,rms){
+   const dur=pcm.length/16000,th=Math.max(.015,floor*3);
+   if(!talking){
+    pre.push(pcm);if(pre.length>5)pre.shift();
+    if(rms>th){loud+=dur;if(loud>.15){talking=true;frames=pre.slice();quiet=0}}else{loud=0;floor=floor*.95+rms*.05}
+   }else{
+    frames.push(pcm);quiet=rms>th*.7?0:quiet+dur;
+    if(quiet>1.4||frames.length*dur>60){const f=frames;this.reset();onDone(f)}}}}}
+
+/* ---------- chat UI ---------- */
+function md(t){
+ const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+ return t.split(/```/).map((s,i)=>i%2?'<pre><code>'+esc(s.replace(/^[\w+-]*\n/,''))+'</code></pre>':
+  esc(s).replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/^#{1,4} (.*)$/gm,'<b>$1</b>').replace(/^\s*[*-] /gm,'• ')).join('')}
+function scrollDown(){const m=$('msgs');m.scrollTop=m.scrollHeight}
+function bubble(m){
+ const d=document.createElement('div');d.className='msg '+m.role;
+ const c=document.createElement('div');
+ if(m.role==='ai')c.innerHTML=md(m.text);else c.textContent=m.text;
+ d.appendChild(c);
+ if(m.role==='ai'&&m.text)actions(d,m.text);
+ $('msgs').appendChild(d);return{d,c}}
+function actions(d,text){
+ const a=document.createElement('div');a.className='acts';
+ const b=(label,fn)=>{const x=document.createElement('button');x.textContent=label;x.onclick=fn;a.appendChild(x)};
+ b('🔊 শুনুন',()=>speak(text));b('⏹ থামান',stopAudio);
+ b('⧉ কপি',()=>navigator.clipboard&&navigator.clipboard.writeText(text).then(()=>note('কপি হয়েছে',2000),()=>note('কপি করা গেল না')));
+ d.appendChild(a)}
+function renderChat(){
+ const m=$('msgs');m.innerHTML='';
+ if(!chat||!chat.messages.length){
+  m.innerHTML='<div id="empty"></div>';
+  [['🎓 নতুন কিছু শিখুন','আমাকে আজ নতুন কিছু শেখাও'],['🗣️ ইংরেজি বলা প্র্যাকটিস','Let us practise spoken English. Ask me a simple question.'],['✏️ লেখা বা সংশোধন','আমাকে একটা লেখা ঠিক করতে সাহায্য করো']].forEach(([l,p])=>{
+   const b=document.createElement('button');b.textContent=l;b.onclick=()=>{$('input').value=p;send()};$('empty').appendChild(b)});
+  return}
+ chat.messages.forEach(bubble);scrollDown()}
+function addMessage(role,text){
+ if(!chat){chat={id:uid(),title:text.slice(0,40),messages:[]};chats.unshift(chat)}
+ chat.messages.push({role,text});saveChats()}
+function newChat(){if(busy&&chatAbort)chatAbort.abort();stopAudio();chat=null;renderChat();$('drawerShade').hidden=true}
+function renderList(){
+ const l=$('list');l.innerHTML='';
+ chats.forEach(c=>{
+  const d=document.createElement('div');d.className='item'+(c===chat?' on':'');
+  const o=document.createElement('button');o.textContent=c.title;o.onclick=()=>{if(chatAbort)chatAbort.abort();stopAudio();chat=c;renderChat();$('drawerShade').hidden=true};
+  const x=document.createElement('button');x.textContent='🗑';x.setAttribute('aria-label','মুছুন');
+  x.onclick=()=>{if(!confirm('এই চ্যাট মুছবেন?'))return;chats=chats.filter(y=>y!==c);if(chat===c){if(chatAbort)chatAbort.abort();chat=null;renderChat()}saveChats();renderList()};
+  d.append(o,x);l.appendChild(d)})}
+
+const ICON_WAVE='<svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>';
+const ICON_SEND='<svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+const ICON_STOP='<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1" fill="currentColor"/></svg>';
+function mainIcon(){
+ const mode=busy?'stop':$('input').value.trim()?'send':'live',b=$('mainBtn');
+ b.dataset.mode=mode;b.innerHTML={stop:ICON_STOP,send:ICON_SEND,live:ICON_WAVE}[mode];
+ b.setAttribute('aria-label',{stop:'থামান',send:'পাঠান',live:'লাইভ কথা'}[mode])}
+function autoGrow(){const t=$('input');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,130)+'px'}
+
+async function send(){
+ const text=$('input').value.trim();
+ if(!text||busy)return;
+ if(!candidates('chat').length){note(keys.length?'এখন কোনো key কাজ করছে না। সেটিংসে টেস্ট করুন।':'আগে API key যোগ করুন।');openSettings();return}
+ unlockAudio();stopAudio();
+ busy=true;$('input').value='';autoGrow();mainIcon();
+ if(!chat||!chat.messages.length)$('msgs').innerHTML='';
+ addMessage('user',text);bubble(chat.messages[chat.messages.length-1]);
+ const mine=chat,out=bubble({role:'ai',text:''});out.c.textContent='…';scrollDown();
+ chatAbort=new AbortController();let partial='';
+ try{
+  const answer=await reply(mine.messages,t=>{partial=t;out.c.innerHTML=md(t);scrollDown()},chatAbort.signal);
+  mine.messages.push({role:'ai',text:answer});saveChats();
+  out.c.innerHTML=md(answer);actions(out.d,answer);scrollDown();
+  if(cfg.autoRead)speak(answer);
+ }catch(e){
+  if(chatAbort.signal.aborted){
+   const t=partial||'থামানো হয়েছে।';mine.messages.push({role:'ai',text:t});saveChats();out.c.innerHTML=md(t)}
+  else{mine.messages.pop();saveChats();out.c.textContent='⚠️ '+e.message;$('input').value=text;autoGrow()}
+ }finally{busy=false;chatAbort=null;mainIcon()}}
+
+/* ---------- dictation ---------- */
+let dict=null;
+async function toggleDictation(){
+ if(dict){dict.stop();return}
+ if(!candidates('stt').length){note('মুখে বলে লিখতে Gemini বা Groq key লাগবে।');return}
+ const frames=[];let mic=null,timer;
+ dict={stop:async()=>{
+  clearTimeout(timer);if(!mic)return;mic.close();dict=null;$('dictBtn').classList.remove('rec');
+  if(!frames.length)return;note('কথা লেখা হচ্ছে…',0);
+  try{const t=await transcribe(wav(frames));note(t?'':'কোনো কথা শোনা যায়নি');if(t){$('input').value=($('input').value+' '+t).trim();autoGrow();mainIcon()}}
+  catch(e){note(e.message)}}};
+ try{mic=await openMic(f=>frames.push(f));$('dictBtn').classList.add('rec');note('বলুন… শেষ হলে লাল বোতামে চাপ দিন।',0);timer=setTimeout(()=>dict&&dict.stop(),60000)}
+ catch(e){dict=null;note(e.message)}}
+
+/* ---------- live call ---------- */
+let call=null;
+const liveState=t=>$('liveState').textContent=t;
+let capLast=null;
+function caption(role,text,append){
+ if(!(append&&capLast&&capLast.role===role)){
+  const p=document.createElement('p'),b=document.createElement('b'),s=document.createElement('span');
+  b.textContent=role==='user'?'আপনি':'AI';p.append(b,s);$('cap').appendChild(p);capLast={role,s}}
+ capLast.s.textContent=append?capLast.s.textContent+text:text;
+ $('cap').scrollTop=$('cap').scrollHeight}
+function level(v){$('orb').style.transform=`scale(${1+Math.min(v*3,.35)})`}
+
+async function startLive(){
+ if(call)return;
+ if(!candidates('live').length&&!(candidates('stt').length&&candidates('chat').length)){
+  note(keys.length?'লাইভ কথার জন্য Gemini বা Groq key লাগবে (শোনার মডেল দরকার)।':'আগে API key যোগ করুন।');openSettings();return}
+ if(dict){dict.stop()}
+ if(chatAbort)chatAbort.abort();
+ unlockAudio();stopAudio();
+ const c=call={muted:false,mode:'',ws:null,ready:false,user:'',ai:'',noTools:new Set(),reconnects:[]};
+ $('cap').innerHTML='';capLast=null;$('muteBtn').classList.remove('off');$('live').hidden=false;liveState('মাইক চালু হচ্ছে…');$('liveMode').textContent='';
+ c.utt=utterance(f=>cascadeTurn(c,f));
+ try{
+  const mic=await openMic((pcm,rms)=>{
+   if(call!==c||c.muted){level(0);return}
+   level(rms);
+   if(c.mode==='native'){if(c.ready&&c.ws.readyState===1)c.ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:'audio/pcm;rate=16000',data:b64(new Uint8Array(pcm.buffer))}}}))}
+   else if(c.mode==='step'&&c.listening)c.utt.push(pcm,rms)});
+  if(call!==c){mic.close();return}
+  c.mic=mic;
+  try{c.lock=await navigator.wakeLock.request('screen')}catch(e){}
+  connectNative(c)
+ }catch(e){endLive();note(e.message,10000)}}
+
+function commitTurn(c){
+ const u=c.user.trim(),a=c.ai.trim();c.user=c.ai='';capLast=null;
+ if(u)addMessage('user',u);
+ if(a){if(chat)addMessage('ai',a)}}
+
+function connectNative(c){
+ if(call!==c)return;
+ const next=candidates('live')[0];
+ if(!next){startStep(c);return}
+ const{k,model,id}=next;
+ c.mode='native';c.ready=false;liveState('যুক্ত হচ্ছে…');$('liveMode').textContent='লাইভ · '+model;
+ const ws=c.ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(k.key));
+ ws.binaryType='arraybuffer';          // server frames are binary JSON
+ const current=()=>call===c&&c.ws===ws;
+ const timer=setTimeout(()=>{if(current()&&!c.ready)ws.close()},12000);
+ ws.onopen=()=>{
+  if(!current())return ws.close();
+  const history=((chat&&chat.messages)||[]).slice(-12).map(m=>(m.role==='ai'?'You':'User')+': '+m.text.slice(0,500)).join('\n');
+  const setup={model:'models/'+model,
+   generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:cfg.voice}}}},
+   systemInstruction:{parts:[{text:systemPrompt(true)+(c.noTools.has(model)?'':' If the user asks for a different voice (male, female or by name), call change_voice.')+(history?'\nConversation so far (continue it naturally, do not greet again):\n'+history:'')}]},
+   inputAudioTranscription:{},outputAudioTranscription:{}};
+  if(!c.noTools.has(model))setup.tools=[{functionDeclarations:[{name:'change_voice',description:'Change the assistant voice when the user asks for it.',parameters:{type:'OBJECT',properties:{voice:{type:'STRING',enum:VOICES,description:`Female: ${FEMALE.join(', ')}. Male: ${MALE.join(', ')}.`}},required:['voice']}}]}];
+  ws.send(JSON.stringify({setup}))};
+ ws.onmessage=ev=>{
+  if(!current())return;
+  let d;try{d=JSON.parse(typeof ev.data==='string'?ev.data:new TextDecoder().decode(ev.data))}catch(e){return}
+  if(d.setupComplete){clearTimeout(timer);c.ready=true;updatePill(k);liveState(c.muted?'মাইক বন্ধ':'শুনছি… বলুন');return}
+  if(d.toolCall){
+   let changed=false;
+   const res=(d.toolCall.functionCalls||[]).map(f=>{const ok=f.name==='change_voice'&&setVoice(f.args&&f.args.voice);changed=changed||ok;return{id:f.id,name:f.name,response:{result:ok?'ok':'unknown voice'}}});
+   ws.send(JSON.stringify({toolResponse:{functionResponses:res}}));
+   if(changed){           // a new voice needs a new session
+    const asked=c.user.trim();commitTurn(c);stopAudio();c.ws=null;ws.close();
+    note('কণ্ঠ বদলানো হলো: '+cfg.voice,4000);
+    if(asked)c.greet=asked;
+    connectNative(c)}
+   return}
+  if(d.goAway){commitTurn(c);c.ws=null;ws.close();connectNative(c);return}
+  const s=d.serverContent;if(!s)return;
+  if(s.interrupted){stopAudio();liveState('শুনছি…')}
+  if(s.inputTranscription&&s.inputTranscription.text){c.user+=s.inputTranscription.text;caption('user',s.inputTranscription.text,true)}
+  if(s.outputTranscription&&s.outputTranscription.text){c.ai+=s.outputTranscription.text;caption('ai',s.outputTranscription.text,true)}
+  ((s.modelTurn&&s.modelTurn.parts)||[]).forEach(p=>{if(p.inlineData){liveState('বলছি… (থামাতে কথা বলুন)');playPCM(unb64(p.inlineData.data))}});
+  if(s.turnComplete){commitTurn(c);liveState(c.muted?'মাইক বন্ধ':'শুনছি… বলুন')}};
+ ws.addEventListener('open',()=>{
+  const wait=setInterval(()=>{
+   if(!current())return clearInterval(wait);
+   if(c.ready){clearInterval(wait);if(c.greet){ws.send(JSON.stringify({realtimeInput:{text:'(Your voice has just been changed as I asked. Confirm in one short sentence, in the language I was using: "'+c.greet+'")'}}));c.greet=''}}},200)});
+ ws.onclose=ev=>{
+  clearTimeout(timer);if(!current())return;
+  const reason=ev.reason||'',was=c.ready;c.ready=false;commitTurn(c);
+  const quota=/quota|exhaust|rate.?limit|resource/i.test(reason);
+  if(!was&&!quota&&!c.noTools.has(model)&&ev.code===1007){c.noTools.add(model)}
+  else if(was&&!quota&&(c.reconnects=c.reconnects.filter(t=>Date.now()-t<60000)).length<3){c.reconnects.push(Date.now())}
+  else markFail(k,id,{status:quota?429:/api.?key/i.test(reason)?403:/not found|not supported|permission/i.test(reason)?404:0,message:reason||'code '+ev.code});
+  if(!candidates('live').length&&reason)note('সরাসরি লাইভ বন্ধ: '+reason.slice(0,150));
+  c.ws=null;connectNative(c)};
+}
+
+/* step-by-step call: listen -> think -> speak */
+function startStep(c){
+ c.mode='step';c.ws=null;c.ready=false;
+ if(!candidates('stt').length||!candidates('chat').length){endLive();note('সব লাইভ লিমিট শেষ অথবা শোনার মডেল নেই। একটু পরে চেষ্টা করুন বা আরেকটা key যোগ করুন।',10000);return}
+ $('liveMode').textContent='ধাপে ধাপে কথা (একটু ধীর)';
+ c.listening=true;c.utt.reset();liveState(c.muted?'মাইক বন্ধ':'শুনছি… বলুন, শেষ হলে একটু থামুন')}
+async function cascadeTurn(c,frames){
+ if(call!==c)return;
+ c.listening=false;liveState('ভাবছি…');$('orb').classList.add('think');
+ const turn=c.turn=(c.turn||0)+1;
+ const stale=()=>call!==c||c.turn!==turn;
+ try{
+  const said=await transcribe(wav(frames));
+  if(stale())return;
+  if(said){
+   caption('user',said);addMessage('user',said);
+   c.abort=new AbortController();
+   const answer=await reply(chat.messages,null,c.abort.signal,true);
+   if(stale())return;
+   caption('ai',answer);addMessage('ai',answer);
+   $('orb').classList.remove('think');liveState('বলছি… (থামাতে গোল বলটায় চাপ দিন)');
+   await speak(answer)}
+ }catch(e){if(!stale()){note(e.message,9000)}}
+ if(stale())return;
+ $('orb').classList.remove('think');capLast=null;
+ connectNative(c)}                      // goes back to direct live as soon as a limit frees up
+
+function endLive(){
+ const c=call;if(!c)return;call=null;
+ commitTurn(c);
+ if(c.ws){const w=c.ws;c.ws=null;w.close()}
+ if(c.abort)c.abort.abort();
+ if(c.mic)c.mic.close();
+ if(c.lock)c.lock.release().catch(()=>{});
+ stopAudio();level(0);$('orb').classList.remove('think');$('live').hidden=true;renderChat()}
+
+/* ---------- settings UI ---------- */
+function updatePill(k){
+ const good=k||keys.find(x=>x.state==='ok');
+ $('pill').textContent=good?'● '+PROVIDERS[good.prov].name:keys.length?'⚠️ key পরীক্ষা করুন':'⚙️ API key যোগ করুন'}
+function renderKeys(){
+ const box=$('keys');box.innerHTML=keys.length?'':'<p class="help">এখনো কোনো key নেই।</p>';
+ keys.forEach((k,i)=>{
+  const d=document.createElement('div');d.className='key';
+  const title=document.createElement('div');title.textContent=`${i+1}. ${PROVIDERS[k.prov].name} · …${k.key.slice(-4)}`;
+  const st=document.createElement('div');
+  const S={ok:['✅ কানেক্টেড','ok'],bad:['❌ ডিসকানেক্টেড','bad'],limit:['⏳ লিমিট শেষ','wait'],testing:['🔄 পরীক্ষা হচ্ছে…','wait']}[k.state]||['পরীক্ষা হয়নি',''];
+  st.className='st '+S[1];st.textContent=S[0];
+  const info=document.createElement('div');info.className='help';
+  const m=k.models;
+  info.textContent=(k.state==='ok'&&m)?`চ্যাট: ${m.chat[0]} · লাইভ: ${m.live[0]||(m.stt.length?'ধাপে ধাপে':'নেই')} · কণ্ঠ: ${m.tts.length?(k.prov==='groq'?'শুধু ইংরেজি':'আছে'):'নেই'}`:(k.msg||'');
+  const row=document.createElement('div');row.className='row';
+  const b=(t,fn,off)=>{const x=document.createElement('button');x.className='btn';x.textContent=t;x.onclick=fn;x.disabled=!!off;row.appendChild(x)};
+  b('টেস্ট',()=>testKey(k).then(()=>updatePill()),k.state==='testing');
+  b('↑ আগে',()=>{keys.splice(i-1,0,keys.splice(i,1)[0]);saveKeys();renderKeys()},i===0);
+  b('↓ পরে',()=>{keys.splice(i+1,0,keys.splice(i,1)[0]);saveKeys();renderKeys()},i===keys.length-1);
+  b('মুছুন',()=>{if(!confirm('এই key মুছবেন?'))return;keys=keys.filter(x=>x!==k);saveKeys();renderKeys();updatePill()});
+  d.append(title,st,info,row);box.appendChild(d)})}
+function openSettings(){$('drawerShade').hidden=true;$('settings').hidden=false;renderKeys()}
+async function addKey(){
+ const value=$('keyInput').value.trim(),msg=$('addMsg');
+ if(!value){msg.textContent='আগে key পেস্ট করুন।';return}
+ if(/\s/.test(value)){msg.textContent='Key-এর ভেতরে ফাঁকা জায়গা আছে। আবার কপি করুন।';return}
+ const prov=$('provSel').value||detect(value);
+ if(!prov){msg.textContent='এই key কোন কোম্পানির বোঝা যাচ্ছে না। ওপরের তালিকা থেকে কোম্পানি বেছে দিন।';return}
+ const url=$('urlInput').value.trim().replace(/\/+$/,'');
+ if(prov==='custom'&&!url.startsWith('https://')){msg.textContent='https:// দিয়ে শুরু হওয়া Base URL দিন।';return}
+ if(keys.some(k=>k.key===value)){msg.textContent='এই key আগেই যোগ করা আছে।';return}
+ const k={id:uid(),key:value,prov,url,state:'testing',msg:''};
+ keys.push(k);saveKeys();$('keyInput').value='';$('provSel').value='';$('urlRow').hidden=true;msg.textContent=PROVIDERS[prov].name+' — পরীক্ষা হচ্ছে…';$('addBtn').disabled=true;
+ await testKey(k);$('addBtn').disabled=false;updatePill();
+ msg.textContent=k.state==='ok'?'✅ কানেক্টেড!':k.state==='limit'?'⏳ Key ঠিক আছে, তবে এখন লিমিট শেষ।':'❌ কানেক্ট হয়নি: '+k.msg}
+
+/* ---------- wiring ---------- */
+for(const[v,t]of[['','অটো (নিজে চিনে নাও)']].concat(Object.entries(PROVIDERS).map(([v,p])=>[v,p.name])))$('provSel').add(new Option(t,v));
+for(const[g,list]of[['মেয়ে কণ্ঠ',FEMALE],['ছেলে কণ্ঠ',MALE]]){const o=document.createElement('optgroup');o.label=g;list.forEach(v=>o.appendChild(new Option(v,v)));$('voice').appendChild(o)}
+['voice','style','lang'].forEach(id=>{$(id).value=cfg[id];$(id).onchange=()=>{cfg[id]=$(id).value;saveCfg()}});
+$('autoRead').checked=cfg.autoRead;$('autoRead').onchange=()=>{cfg.autoRead=$('autoRead').checked;saveCfg()};
+$('provSel').onchange=()=>$('urlRow').hidden=$('provSel').value!=='custom';
+$('menuBtn').onclick=()=>{renderList();$('drawerShade').hidden=false};
+$('drawerShade').onclick=e=>{if(e.target===$('drawerShade'))$('drawerShade').hidden=true};
+$('newBtn').onclick=$('newBtn2').onclick=newChat;
+$('settingsBtn').onclick=$('pill').onclick=openSettings;
+$('closeSet').onclick=()=>{$('settings').hidden=true;stopAudio();updatePill()};
+$('addBtn').onclick=addKey;
+$('testAll').onclick=async()=>{for(const k of keys.slice())await testKey(k);updatePill()};
+$('sample').onclick=()=>speak(cfg.lang==='English'?'Hello! This is how my voice sounds.':'হ্যালো! আমার কণ্ঠ শুনতে এরকম। How are you today?');
+$('input').oninput=()=>{autoGrow();mainIcon()};
+$('input').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();send()}};
+$('mainBtn').onclick=()=>{const m=$('mainBtn').dataset.mode;if(m==='send')send();else if(m==='stop'){chatAbort&&chatAbort.abort()}else startLive()};
+$('dictBtn').onclick=toggleDictation;
+$('endBtn').onclick=endLive;
+$('muteBtn').onclick=()=>{
+ const c=call;if(!c)return;c.muted=!c.muted;$('muteBtn').classList.toggle('off',c.muted);
+ if(c.muted){c.utt.flush();if(c.mode==='native'&&c.ready)c.ws.send(JSON.stringify({realtimeInput:{audioStreamEnd:true}}))}
+ liveState(c.muted?'মাইক বন্ধ':'শুনছি… বলুন')};
+$('orb').onclick=()=>{const c=call;if(c&&c.mode==='step'&&!c.listening){c.turn++;c.abort&&c.abort.abort();stopAudio();$('orb').classList.remove('think');connectNative(c)}else stopAudio()};
+addEventListener('pagehide',endLive);
+keys.forEach(k=>{if(k.state==='testing'||k.state==='limit')k.state=k.models?'ok':'bad'});
+renderChat();mainIcon();updatePill();
+if(!window.isSecureContext)note('মাইক চালাতে অ্যাপটা https ঠিকানায় রাখতে হবে। চ্যাট এখানেও চলবে।',12000);
+</script>
+</body>
+</html>
