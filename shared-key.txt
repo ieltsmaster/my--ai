@@ -3,4 +3,4 @@
 সাবধান: এই ফাইল পাবলিক, যে কেউ key দেখতে ও কপি করতে পারে।
 নিচের লাইনে : চিহ্নের পরে আপনার key বসান।
 
-api key :AQ.Ab8RN6ISF38AFAtj9oyILmb7mFU9I0HoNjWBKER8Rk0sbb2gMQ 
+api key : AQ.Ab8RN6ISF38AFAtj9oyILmb7mFU9I0HoNjWBKER8Rk0sbb2gMQ 
