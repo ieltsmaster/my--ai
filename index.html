@@ -149,7 +149,7 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 </div>
 
 <div class="page" id="settings" hidden><div class="wrap">
- <div class="top"><h2>সেটিংস <small class="help">সংস্করণ ১২</small></h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
+ <div class="top"><h2>সেটিংস <small class="help">সংস্করণ ১৩</small></h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
  <div class="box">
   <h3>নতুন API key যোগ করুন</h3>
   <input id="keyInput" type="password" placeholder="এখানে API key পেস্ট করুন" autocomplete="off">
@@ -1283,16 +1283,28 @@ ghPaint();
 const siteUrl=name=>(location.hostname==='appassets.androidplatform.net'?'https://ieltsmaster.github.io/my--ai/':'')+name+'?t='+Date.now();
 
 /* ---------- optional shared trial key: exists only while shared-key.txt is on the site ---------- */
+/* the shared key can also stay hidden in a Cloudflare Worker: requests made with this stand-in go there */
+const PROXYKEY='AIzaVOXSHARED-PROXY';
+let proxy='';
+const realFetch=window.fetch.bind(window),RealSocket=window.WebSocket,GHOST='generativelanguage.googleapis.com';
+window.fetch=(url,opt)=>{
+ if(proxy&&typeof url==='string'&&url.startsWith('https://'+GHOST+'/')&&opt&&opt.headers&&opt.headers['x-goog-api-key']===PROXYKEY)url=proxy+url.slice(('https://'+GHOST).length);
+ return realFetch(url,opt)};
+window.WebSocket=class extends RealSocket{
+ constructor(url,p){if(proxy&&String(url).includes('key='+PROXYKEY))url=String(url).replace('wss://'+GHOST,proxy.replace(/^https/,'wss'));p===undefined?super(url):super(url,p)}};
 let sharedLoad=null;
 async function loadSharedKey(){
  const say=t=>{$('sharedInfo').textContent='শেয়ার করা key: '+t};
  try{
-  let key='',seen=false;
+  let key='',seen=false;proxy='';
   for(const name of['shared-key.txt','Key%20file']){
    const r=await fetch(siteUrl(name),{cache:'no-store'});if(!r.ok)continue;seen=true;
-   const found=(await r.text()).split('\n').filter(x=>!x.trim().startsWith('#')).join('\n').match(/(AIza[\w-]{10,}|AQ\.[\w.-]{10,}|gsk_\w{10,}|sk-or-[\w-]{10,})/);
+   const body=(await r.text()).split('\n').filter(x=>!x.trim().startsWith('#')).join('\n');
+   const link=body.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/i);
+   if(link){proxy=link[0];key=PROXYKEY;break}
+   const found=body.match(/(AIza[\w-]{10,}|AQ\.[\w.-]{10,}|gsk_\w{10,}|sk-or-[\w-]{10,})/);
    if(found){key=found[1];break}}
-  if(!key)return say(seen?'❌ shared-key.txt পাওয়া গেছে, কিন্তু ভেতরে কোনো key লেখা নেই।':'❌ ওয়েবসাইটে shared-key.txt ফাইল পাওয়া যায়নি।');
+  if(!key)return say(seen?'❌ shared-key.txt পাওয়া গেছে, কিন্তু ভেতরে কোনো key বা workers.dev লিংক নেই।':'❌ ওয়েবসাইটে shared-key.txt ফাইল পাওয়া যায়নি।');
   if(keys.some(k=>k.key===key))return say('✅ এই key আগে থেকেই যোগ করা আছে।');
   const k={id:'shared',shared:true,prov:detect(key),key,state:'',models:null};
   keys.push(k);say('পরীক্ষা হচ্ছে…');await testKey(k);updatePill();if(!$('settings').hidden)renderKeys();
