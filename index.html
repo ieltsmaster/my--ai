@@ -149,7 +149,7 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 </div>
 
 <div class="page" id="settings" hidden><div class="wrap">
- <div class="top"><h2>সেটিংস <small class="help">সংস্করণ ১১</small></h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
+ <div class="top"><h2>সেটিংস <small class="help">সংস্করণ ১২</small></h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
  <div class="box">
   <h3>নতুন API key যোগ করুন</h3>
   <input id="keyInput" type="password" placeholder="এখানে API key পেস্ট করুন" autocomplete="off">
@@ -163,6 +163,7 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
  <div class="box">
   <h3>আপনার key গুলো</h3>
   <p class="help">ওপরেরটা আগে ব্যবহার হয়। লিমিট শেষ হলে পরেরটা নিজে থেকে ধরে।</p>
+  <div id="sharedInfo" class="help"></div>
   <div id="keys"></div>
   <div class="row"><button class="btn" id="testAll">সবগুলো আবার টেস্ট করুন</button></div>
  </div>
@@ -848,6 +849,7 @@ async function send(){
  const text=$('input').value.trim();
  if(busy||(!text&&!pending.length))return;
  if(window.VOX_SPECIAL&&!pending.length&&!(chat&&chat.special)&&window.VOX_SPECIAL.match(text)){unlockAudio();$('input').value='';autoGrow();mainIcon();unlockSpecial(text);return}
+ if(!candidates('chat').length&&sharedLoad){note('একটু অপেক্ষা করুন, key যুক্ত হচ্ছে…',0);await sharedLoad;note('');if(busy||$('input').value.trim()!==text)return}
  if(!candidates('chat').length){note(keys.length?'এখন কোনো key কাজ করছে না। সেটিংসে টেস্ট করুন।':'আগে API key যোগ করুন।');openSettings();return}
  const files=pending.map(f=>({id:f.id,name:f.name,thumb:f.thumb}));
  const test=canRead([{files}]);
@@ -1281,18 +1283,22 @@ ghPaint();
 const siteUrl=name=>(location.hostname==='appassets.androidplatform.net'?'https://ieltsmaster.github.io/my--ai/':'')+name+'?t='+Date.now();
 
 /* ---------- optional shared trial key: exists only while shared-key.txt is on the site ---------- */
+let sharedLoad=null;
 async function loadSharedKey(){
+ const say=t=>{$('sharedInfo').textContent='শেয়ার করা key: '+t};
  try{
-  let text='';
+  let key='',seen=false;
   for(const name of['shared-key.txt','Key%20file']){
-   const r=await fetch(siteUrl(name),{cache:'no-store'});if(r.ok){text=await r.text();break}}
-  const found=text.split('\n').filter(x=>!x.trim().startsWith('#')).join('\n').match(/(AIza[\w-]{10,}|AQ\.[\w.-]{10,}|gsk_\w{10,}|sk-or-[\w-]{10,})/);
-  if(!found)return;const key=found[1];
-  const prov=detect(key);if(!prov||keys.some(k=>k.key===key))return;
-  const k={id:'shared',shared:true,prov,key,state:'',models:null};
-  keys.push(k);await testKey(k);updatePill();if(!$('settings').hidden)renderKeys()
- }catch(e){}}
-loadSharedKey();
+   const r=await fetch(siteUrl(name),{cache:'no-store'});if(!r.ok)continue;seen=true;
+   const found=(await r.text()).split('\n').filter(x=>!x.trim().startsWith('#')).join('\n').match(/(AIza[\w-]{10,}|AQ\.[\w.-]{10,}|gsk_\w{10,}|sk-or-[\w-]{10,})/);
+   if(found){key=found[1];break}}
+  if(!key)return say(seen?'❌ shared-key.txt পাওয়া গেছে, কিন্তু ভেতরে কোনো key লেখা নেই।':'❌ ওয়েবসাইটে shared-key.txt ফাইল পাওয়া যায়নি।');
+  if(keys.some(k=>k.key===key))return say('✅ এই key আগে থেকেই যোগ করা আছে।');
+  const k={id:'shared',shared:true,prov:detect(key),key,state:'',models:null};
+  keys.push(k);say('পরীক্ষা হচ্ছে…');await testKey(k);updatePill();if(!$('settings').hidden)renderKeys();
+  say(k.state==='ok'?'✅ চলছে':k.state==='limit'?'⏳ এখন লিমিট শেষ':'❌ ফাইলের key কাজ করছে না: '+(k.msg||''))
+ }catch(e){say('❌ ফাইল পড়া যায়নি, ইন্টারনেট দেখুন।')}}
+sharedLoad=loadSharedKey();
 
 /* ---------- optional special mode: works only while the anna folder is on the site ---------- */
 function loadSpecial(){
