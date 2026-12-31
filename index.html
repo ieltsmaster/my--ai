@@ -149,7 +149,7 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 </div>
 
 <div class="page" id="settings" hidden><div class="wrap">
- <div class="top"><h2>সেটিংস <small class="help">সংস্করণ ৮</small></h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
+ <div class="top"><h2>সেটিংস <small class="help">সংস্করণ ১১</small></h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
  <div class="box">
   <h3>নতুন API key যোগ করুন</h3>
   <input id="keyInput" type="password" placeholder="এখানে API key পেস্ট করুন" autocomplete="off">
@@ -250,7 +250,7 @@ const cool={};                        // "keyId|model" -> time until usable
 let chatAbort=null,busy=false;
 
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const saveKeys=()=>store.set('keys',keys);
+const saveKeys=()=>store.set('keys',keys.filter(k=>!k.shared));   // the shared key is never stored on the device
 const saveChats=()=>{chats=chats.slice(0,30);store.set('chats',chats)};
 const saveCfg=()=>store.set('cfg',cfg);
 function note(t,ms=7000){const n=$('note');n.textContent=t;n.hidden=!t;clearTimeout(note.t);if(t&&ms)note.t=setTimeout(()=>n.hidden=true,ms)}
@@ -403,7 +403,7 @@ const usable=(k,id)=>k.state!=='bad'&&!(cool[k.id+'|'+id]>Date.now());
 const fastFirst=(cap,list)=>cap==='chat'||cap==='stt'?list.slice().sort((a,b)=>/lite/.test(b)-/lite/.test(a)):list;
 function candidates(cap){
  const out=[];
- keys.forEach(k=>fastFirst(cap,(k.models&&k.models[cap==='say'?'live':cap])||[]).forEach(model=>{const id=cap+':'+(model.id||model);if(usable(k,id))out.push({k,model,id})}));
+ keys.slice().sort((a,b)=>!!a.shared-!!b.shared).forEach(k=>fastFirst(cap,(k.models&&k.models[cap==='say'?'live':cap])||[]).forEach(model=>{const id=cap+':'+(model.id||model);if(usable(k,id))out.push({k,model,id})}));
  return out}
 async function tryEach(cap,fn,signal,filter){
  let list=candidates(cap);if(filter)list=list.filter(filter);
@@ -440,7 +440,7 @@ FILES (HTML, code, text, CSV and so on): put the complete file, never shortened,
 LOGOS, ICONS, DIAGRAMS and simple drawings: write them as a file in a \`\`\`svg name.svg block.
 PHOTOS or artwork: reply with one short sentence and then a block that starts with \`\`\`image and contains only a detailed English description of the picture. The app creates the picture from it.
 You cannot make videos, Word, Excel or PDF files; offer HTML, CSV or text instead.`;
- return s}
+ return s+(window.VOX_SPECIAL&&chat&&chat.special?window.VOX_SPECIAL.persona:'')}
 const VOICE_RULE=` If and only if the user asks you to change your voice, end your reply with [[voice:NAME]], where NAME is one of: female voices ${FEMALE.join(', ')}; male voices ${MALE.join(', ')}. Never mention this tag.`;
 const VOICE_TAG=/\[\[voice:\s*([A-Za-z]+)\s*\]\]/i;
 const stripTag=t=>t.replace(/\[\[\s*(v|vo|voi|voic|voice(:[^\]]*)?)?\]?\]?$/i,'').replace(/\[\[voice:[^\]]*\]\]/gi,'').trim();
@@ -699,6 +699,7 @@ function bubble(m){
  if(m.role==='ai')c.innerHTML=md(m.text);else c.textContent=m.text;
  d.appendChild(c);
  if(m.role==='ai'&&m.text){showCreator(c,m.text);actions(d,m);drawPictures(c)}
+ if(m.special&&window.VOX_SPECIAL){const play=!!m.fresh;delete m.fresh;window.VOX_SPECIAL.mount(c,play,line=>{scrollDown();speak(line).catch(()=>{})})}
  if(m.role==='user'&&!m.text)d.hidden=true;
  $('msgs').appendChild(d);return{d,c}}
 function copyText(t){
@@ -843,8 +844,10 @@ async function generate(mine,onFail){
  }finally{busy=false;chatAbort=null;mainIcon()}}
 
 async function send(){
+ if(dict)await dict.stop();
  const text=$('input').value.trim();
  if(busy||(!text&&!pending.length))return;
+ if(window.VOX_SPECIAL&&!pending.length&&!(chat&&chat.special)&&window.VOX_SPECIAL.match(text)){unlockAudio();$('input').value='';autoGrow();mainIcon();unlockSpecial(text);return}
  if(!candidates('chat').length){note(keys.length?'এখন কোনো key কাজ করছে না। সেটিংসে টেস্ট করুন।':'আগে API key যোগ করুন।');openSettings();return}
  const files=pending.map(f=>({id:f.id,name:f.name,thumb:f.thumb}));
  const test=canRead([{files}]);
@@ -870,19 +873,51 @@ async function regenerate(m){
  const mine=chat;
  await generate(mine,(e,out)=>{mine.messages.push(m);saveChats();renderChat();note(e.message)})}
 
-/* ---------- dictation ---------- */
+/* ---------- dictation: words appear in the box while the user speaks ---------- */
 let dict=null;
 async function toggleDictation(){
- if(dict){dict.stop();return}
- if(!candidates('stt').length){note('মুখে বলে লিখতে Gemini বা Groq key লাগবে।');return}
- const frames=[];let mic=null,timer;
- dict={stop:async()=>{
-  clearTimeout(timer);if(!mic)return;mic.close();dict=null;$('dictBtn').classList.remove('rec');
-  if(!frames.length)return;note('কথা লেখা হচ্ছে…',0);
-  try{const t=await transcribe(wav(frames));note(t?'':'কোনো কথা শোনা যায়নি');if(t){$('input').value=($('input').value+' '+t).trim();autoGrow();mainIcon()}}
-  catch(e){note(e.message)}}};
- try{mic=await openMic(f=>frames.push(f));$('dictBtn').classList.add('rec');note('বলুন… শেষ হলে লাল বোতামে চাপ দিন।',0);timer=setTimeout(()=>dict&&dict.stop(),60000)}
- catch(e){dict=null;note(e.message)}}
+ if(dict){await dict.stop();return}
+ const live=candidates('live')[0];
+ if(!live&&!candidates('stt').length){note('মুখে বলে লিখতে Gemini বা Groq key লাগবে।');return}
+ const frames=[],base=$('input').value.trim();
+ let mic=null,ws=null,ready=false,broken=!live,heard='',sent=0,last=0,timer,stopping=null;
+ const show=t=>{const box=$('input');box.value=[base,t.trim()].filter(Boolean).join(' ');autoGrow();mainIcon();box.scrollTop=box.scrollHeight};
+ const pump=()=>{if(!ready||ws.readyState!==1)return;while(sent<frames.length)ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:'audio/pcm;rate=16000',data:b64(new Uint8Array(frames[sent++].buffer))}}}))};
+ const me=dict={stop(){return stopping||(stopping=finish())}};
+ async function finish(){
+  clearTimeout(timer);$('dictBtn').classList.remove('rec');
+  if(mic)mic.close();
+  if(ready&&!broken&&ws.readyState===1){
+   pump();ws.send(JSON.stringify({realtimeInput:{audioStreamEnd:true}}));
+   const start=Date.now();note('শেষ অংশ লেখা হচ্ছে…',0);
+   /* wait only until the last words have arrived */
+   while(!broken&&Date.now()-start<4000&&!(Date.now()-Math.max(last,start)>900))await new Promise(r=>setTimeout(r,100))}
+  if(ws)ws.close();
+  note('');
+  if(frames.length&&(broken||!heard)){       // live typing failed: write the whole recording at once
+   note('কথা লেখা হচ্ছে…',0);
+   try{const t=await transcribe(wav(frames));note(t?'':'কোনো কথা শোনা যায়নি');if(t)show(t)}
+   catch(e){note(e.message)}}
+  if(dict===me)dict=null}
+ function connect(){
+  const{k,model}=live;
+  ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(k.key));
+  ws.binaryType='arraybuffer';
+  ws.onopen=()=>ws.send(JSON.stringify({setup:{model:'models/'+model,generationConfig:{responseModalities:['AUDIO']},
+   systemInstruction:{parts:[{text:'You are only used to transcribe what the user says. Whenever you must respond, say just "ok".'}]},inputAudioTranscription:{}}}));
+  ws.onmessage=ev=>{
+   let d;try{d=JSON.parse(typeof ev.data==='string'?ev.data:new TextDecoder().decode(ev.data))}catch(e){return}
+   if(d.setupComplete){ready=true;pump();if(!stopping)note('বলুন… শেষ হলে লাল বোতামে চাপ দিন।',4000);return}
+   const t=d.serverContent&&d.serverContent.inputTranscription&&d.serverContent.inputTranscription.text;
+   if(t){heard+=t;last=Date.now();show(heard)}};
+  ws.onclose=()=>{broken=true;ready=false}}
+ try{
+  mic=await openMic(f=>{frames.push(f);if(!broken)pump()});
+  if(stopping){mic.close();return}
+  $('dictBtn').classList.add('rec');note('বলুন…',0);
+  if(live)connect();else note('বলুন… শেষ হলে লাল বোতামে চাপ দিন।',0);
+  timer=setTimeout(()=>me.stop(),120000)}
+ catch(e){if(dict===me)dict=null;note(e.message)}}
 
 /* ---------- live call ---------- */
 let call=null;
@@ -1022,7 +1057,7 @@ function renderKeys(){
  const box=$('keys');box.innerHTML=keys.length?'':'<p class="help">এখনো কোনো key নেই।</p>';
  keys.forEach((k,i)=>{
   const d=document.createElement('div');d.className='key';
-  const title=document.createElement('div');title.textContent=`${i+1}. ${PROVIDERS[k.prov].name} · …${k.key.slice(-4)}`;
+  const title=document.createElement('div');title.textContent=`${i+1}. ${PROVIDERS[k.prov].name} · ${k.shared?'শেয়ার করা key (ট্রায়াল)':'…'+k.key.slice(-4)}`;
   const st=document.createElement('div');
   const S={ok:['✅ কানেক্টেড','ok'],bad:['❌ ডিসকানেক্টেড','bad'],limit:['⏳ লিমিট শেষ','wait'],testing:['🔄 পরীক্ষা হচ্ছে…','wait']}[k.state]||['পরীক্ষা হয়নি',''];
   st.className='st '+S[1];st.textContent=S[0];
@@ -1035,6 +1070,7 @@ function renderKeys(){
   b('↑ আগে',()=>{keys.splice(i-1,0,keys.splice(i,1)[0]);saveKeys();renderKeys()},i===0);
   b('↓ পরে',()=>{keys.splice(i+1,0,keys.splice(i,1)[0]);saveKeys();renderKeys()},i===keys.length-1);
   b('মুছুন',()=>{if(!confirm('এই key মুছবেন?'))return;keys=keys.filter(x=>x!==k);saveKeys();renderKeys();updatePill()});
+  if(k.shared){while(row.children.length>1)row.lastChild.remove();if(k.state==='bad'||k.state==='limit')info.textContent='শেয়ার করা key এখন চলছে না। নিজের key যোগ করুন।'}
   d.append(title,st,info,row);box.appendChild(d)})}
 function openSettings(){$('drawerShade').hidden=true;$('settings').hidden=false;renderKeys()}
 async function addKey(){
@@ -1240,6 +1276,38 @@ $('ghOff').onclick=()=>{if(!gh||!confirm('GitHub সংযোগ মুছবে
 $('ghBar').onclick=()=>ghToggle(false);
 if(gh)$('ghRepo').value=gh.repo;
 ghPaint();
+
+/* files that live next to index.html on the website (the APK reads them from the website too) */
+const siteUrl=name=>(location.hostname==='appassets.androidplatform.net'?'https://ieltsmaster.github.io/my--ai/':'')+name+'?t='+Date.now();
+
+/* ---------- optional shared trial key: exists only while shared-key.txt is on the site ---------- */
+async function loadSharedKey(){
+ try{
+  let text='';
+  for(const name of['shared-key.txt','Key%20file']){
+   const r=await fetch(siteUrl(name),{cache:'no-store'});if(r.ok){text=await r.text();break}}
+  const found=text.split('\n').filter(x=>!x.trim().startsWith('#')).join('\n').match(/(AIza[\w-]{10,}|AQ\.[\w.-]{10,}|gsk_\w{10,}|sk-or-[\w-]{10,})/);
+  if(!found)return;const key=found[1];
+  const prov=detect(key);if(!prov||keys.some(k=>k.key===key))return;
+  const k={id:'shared',shared:true,prov,key,state:'',models:null};
+  keys.push(k);await testKey(k);updatePill();if(!$('settings').hidden)renderKeys()
+ }catch(e){}}
+loadSharedKey();
+
+/* ---------- optional special mode: works only while the anna folder is on the site ---------- */
+function loadSpecial(){
+ const x=document.createElement('script');x.src=siteUrl('anna/anna.js');x.onerror=()=>x.remove();document.head.appendChild(x)}
+function unlockSpecial(text){
+ if(text){if(!chat||!chat.messages.length)$('msgs').innerHTML='';addMessage('user',text)}
+ if(!chat)return;
+ chat.special=true;chat.messages.push({role:'ai',text:window.VOX_SPECIAL.welcome,special:true,fresh:true});saveChats();renderChat();scrollDown()}
+loadSpecial();
+/* the same words spoken in live conversation also open it */
+new MutationObserver(()=>{
+ const V=window.VOX_SPECIAL;if(!V||!call||(chat&&chat.special))return;
+ const said=[...$('cap').querySelectorAll('p')].filter(p=>p.firstChild.textContent==='আপনি').pop();
+ if(said&&V.match(said.lastChild.textContent)){endLive();unlockSpecial()}
+}).observe($('cap'),{childList:true,subtree:true,characterData:true});
 
 /* ---------- wiring ---------- */
 for(const[v,t]of[['','অটো (নিজে চিনে নাও)']].concat(Object.entries(PROVIDERS).map(([v,p])=>[v,p.name])))$('provSel').add(new Option(t,v));
