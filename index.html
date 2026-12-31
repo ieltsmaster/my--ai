@@ -124,7 +124,7 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 <div id="app">
  <header>
   <button class="round" id="menuBtn" aria-label="মেনু"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 16h10"/></svg></button>
-  <button id="pill">⚙️ API key যোগ করুন</button>
+  <button id="pill">⚙️ নিজের API key</button>
   <div class="group"><button id="newBtn" aria-label="নতুন চ্যাট"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button><button id="moreBtn" aria-label="আরও"><svg viewBox="0 0 24 24"><path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.5"/></svg></button></div>
  </header>
  <main id="msgs"></main>
@@ -149,7 +149,7 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 </div>
 
 <div class="page" id="settings" hidden><div class="wrap">
- <div class="top"><h2>সেটিংস <small class="help">সংস্করণ ১৩</small></h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
+ <div class="top"><h2>সেটিংস <small class="help">সংস্করণ ১৪</small></h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
  <div class="box">
   <h3>নতুন API key যোগ করুন</h3>
   <input id="keyInput" type="password" placeholder="এখানে API key পেস্ট করুন" autocomplete="off">
@@ -319,7 +319,8 @@ async function discover(k){
  return m}
 
 async function testKey(k){
- k.state='testing';k.msg='';renderKeys();
+  if(k.shared)return refreshShared(k);   // the built-in key is never shown as disconnected
+k.state='testing';k.msg='';renderKeys();
  try{
   k.models=await discover(k);
   Object.keys(cool).forEach(c=>{if(c.startsWith(k.id+'|'))delete cool[c]});
@@ -398,24 +399,33 @@ function markFail(k,id,e){
  else if(e.status===401||e.status===403){sec=300;k.state='bad';k.msg=e.message.slice(0,160);saveKeys()}
  else if(e.status===404||e.status===400)sec=600;
  else sec=15;
- cool[k.id+'|'+id]=Date.now()+sec*1000;
- if(e.status===429&&!/^(tts|say):/.test(id)){k.state='limit';k.msg='লিমিট শেষ: '+id;saveKeys()}}
+  if(k.shared){if(k.state==='bad')k.state='ok';sec=e.status===429?Math.min(sec,60):e.status===404?600:5}
+  cool[k.id+'|'+id]=Date.now()+sec*1000;
+ if(!k.shared&&e.status===429&&!/^(tts|say):/.test(id)){k.state='limit';k.msg='লিমিট শেষ: '+id;saveKeys()}}
 const usable=(k,id)=>k.state!=='bad'&&!(cool[k.id+'|'+id]>Date.now());
 const fastFirst=(cap,list)=>cap==='chat'||cap==='stt'?list.slice().sort((a,b)=>/lite/.test(b)-/lite/.test(a)):list;
 function candidates(cap){
  const out=[];
  keys.slice().sort((a,b)=>!!a.shared-!!b.shared).forEach(k=>fastFirst(cap,(k.models&&k.models[cap==='say'?'live':cap])||[]).forEach(model=>{const id=cap+':'+(model.id||model);if(usable(k,id))out.push({k,model,id})}));
- return out}
+  // text chat and listening: still try the built-in key while it is cooling down
+  if(!out.length&&(cap==='chat'||cap==='stt'))keys.filter(k=>k.shared).forEach(k=>((k.models&&k.models[cap])||[]).forEach(model=>out.push({k,model,id:cap+':'+model})));
+  return out}
 async function tryEach(cap,fn,signal,filter){
  let list=candidates(cap);if(filter)list=list.filter(filter);
  let last;
  const dead=new Set();
- for(const c of list){
-  if(dead.has(c.k.id))continue;
+  const again=list.filter(c=>c.k.shared);
+  for(let round=0;round<2;round++){
+  if(round){
+   if(!again.length||!last||!(last.status===0||last.status>=500||last.status===undefined))break;
+   await new Promise(r=>setTimeout(r,1500));if(signal&&signal.aborted)throw last;list=again}
+  for(const c of list){
+   if(dead.has(c.k.id))continue;
   try{const v=await fn(c);if(c.k.state!=='ok'){c.k.state='ok';c.k.msg=c.model.id||c.model;saveKeys()}updatePill(c.k);return v}
   catch(e){if(signal&&signal.aborted)throw e;last=e;markFail(c.k,c.id,e);if(e.status===401||e.status===403)dead.add(c.k.id)}
- }
- const x=new Error(last?`সব key চেষ্টা করেও হলো না। শেষ সমস্যা: ${last.message.slice(0,200)}`:
+  }
+  }
+const x=new Error(last?`সব key চেষ্টা করেও হলো না। শেষ সমস্যা: ${last.message.slice(0,200)}`:
   (keys.length?'এখন ব্যবহার করার মতো কোনো key বা মডেল নেই। একটু পরে চেষ্টা করুন বা নতুন key যোগ করুন।':'আগে সেটিংসে গিয়ে একটা API key যোগ করুন।'));
  x.none=!list.length;throw x}
 
@@ -849,8 +859,8 @@ async function send(){
  const text=$('input').value.trim();
  if(busy||(!text&&!pending.length))return;
  if(window.VOX_SPECIAL&&!pending.length&&!(chat&&chat.special)&&window.VOX_SPECIAL.match(text)){unlockAudio();$('input').value='';autoGrow();mainIcon();unlockSpecial(text);return}
- if(!candidates('chat').length&&sharedLoad){note('একটু অপেক্ষা করুন, key যুক্ত হচ্ছে…',0);await sharedLoad;note('');if(busy||$('input').value.trim()!==text)return}
- if(!candidates('chat').length){note(keys.length?'এখন কোনো key কাজ করছে না। সেটিংসে টেস্ট করুন।':'আগে API key যোগ করুন।');openSettings();return}
+  if(!candidates('chat').length){await sharedLoad;if(busy||$('input').value.trim()!==text)return}
+if(!candidates('chat').length){note(keys.length?'এখন কোনো key কাজ করছে না। সেটিংসে টেস্ট করুন।':'আগে API key যোগ করুন।');openSettings();return}
  const files=pending.map(f=>({id:f.id,name:f.name,thumb:f.thumb}));
  const test=canRead([{files}]);
  if(test&&!candidates('chat').some(test)){note('ছবি, ভিডিও বা PDF দেখতে Gemini key লাগবে।');return}
@@ -965,7 +975,7 @@ function connectNative(c){
  const next=candidates('live')[0];
  if(!next){startStep(c);return}
  const{k,model,id}=next;
- c.mode='native';c.ready=false;liveState('যুক্ত হচ্ছে…');$('liveMode').textContent='লাইভ · '+model;
+ c.mode='native';c.ready=false;liveState('একটু অপেক্ষা করুন…');$('liveMode').textContent='লাইভ · '+model;
  const ws=c.ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(k.key));
  ws.binaryType='arraybuffer';          // server frames are binary JSON
  const current=()=>call===c&&c.ws===ws;
@@ -1053,13 +1063,15 @@ function endLive(){
 
 /* ---------- settings UI ---------- */
 function updatePill(k){
- const good=k||keys.find(x=>x.state==='ok');
- $('pill').textContent=good?'● '+PROVIDERS[good.prov].name:keys.length?'⚠️ key পরীক্ষা করুন':'⚙️ API key যোগ করুন'}
+ const own=keys.filter(x=>!x.shared);
+  const good=(k&&!k.shared&&k)||own.find(x=>x.state==='ok');
+ $('pill').textContent=good?'● '+PROVIDERS[good.prov].name:own.length?'⚠️ key পরীক্ষা করুন':'⚙️ নিজের API key'}
 function renderKeys(){
- const box=$('keys');box.innerHTML=keys.length?'':'<p class="help">এখনো কোনো key নেই।</p>';
- keys.forEach((k,i)=>{
+ const box=$('keys');keys.sort((a,b)=>!!a.shared-!!b.shared);const own=keys.filter(k=>!k.shared);
+  box.innerHTML=own.length?'':'<p class="help">নিজের key না দিলেও চ্যাট করা যাবে। চাইলে নিজের key যোগ করুন।</p>';
+  own.forEach((k,i)=>{
   const d=document.createElement('div');d.className='key';
-  const title=document.createElement('div');title.textContent=`${i+1}. ${PROVIDERS[k.prov].name} · ${k.shared?'শেয়ার করা key (ট্রায়াল)':'…'+k.key.slice(-4)}`;
+  const title=document.createElement('div');title.textContent=`${i+1}. ${PROVIDERS[k.prov].name} · …${k.key.slice(-4)}`;
   const st=document.createElement('div');
   const S={ok:['✅ কানেক্টেড','ok'],bad:['❌ ডিসকানেক্টেড','bad'],limit:['⏳ লিমিট শেষ','wait'],testing:['🔄 পরীক্ষা হচ্ছে…','wait']}[k.state]||['পরীক্ষা হয়নি',''];
   st.className='st '+S[1];st.textContent=S[0];
@@ -1070,10 +1082,9 @@ function renderKeys(){
   const b=(t,fn,off)=>{const x=document.createElement('button');x.className='btn';x.textContent=t;x.onclick=fn;x.disabled=!!off;row.appendChild(x)};
   b('টেস্ট',()=>testKey(k).then(()=>updatePill()),k.state==='testing');
   b('↑ আগে',()=>{keys.splice(i-1,0,keys.splice(i,1)[0]);saveKeys();renderKeys()},i===0);
-  b('↓ পরে',()=>{keys.splice(i+1,0,keys.splice(i,1)[0]);saveKeys();renderKeys()},i===keys.length-1);
+  b('↓ পরে',()=>{keys.splice(i+1,0,keys.splice(i,1)[0]);saveKeys();renderKeys()},i===own.length-1);
   b('মুছুন',()=>{if(!confirm('এই key মুছবেন?'))return;keys=keys.filter(x=>x!==k);saveKeys();renderKeys();updatePill()});
-  if(k.shared){while(row.children.length>1)row.lastChild.remove();if(k.state==='bad'||k.state==='limit')info.textContent='শেয়ার করা key এখন চলছে না। নিজের key যোগ করুন।'}
-  d.append(title,st,info,row);box.appendChild(d)})}
+    d.append(title,st,info,row);box.appendChild(d)})}
 function openSettings(){$('drawerShade').hidden=true;$('settings').hidden=false;renderKeys()}
 async function addKey(){
  const value=$('keyInput').value.trim(),msg=$('addMsg');
@@ -1292,25 +1303,35 @@ window.fetch=(url,opt)=>{
  return realFetch(url,opt)};
 window.WebSocket=class extends RealSocket{
  constructor(url,p){if(proxy&&String(url).includes('key='+PROXYKEY))url=String(url).replace('wss://'+GHOST,proxy.replace(/^https/,'wss'));p===undefined?super(url):super(url,p)}};
-let sharedLoad=null;
+const SHARED_PROXY='https://vox.sagarpaulsagar07.workers.dev';   // shared-key.txt can override this
+const SHARED_MODELS={chat:['gemini-3.5-flash-lite','gemini-3.8-flash','gemini-3.6-flash','gemini-flash-latest'],live:['gemini-3.8-live'],tts:['gemini-3.8-flash-lite-tts','gemini-3.8-flash-tts'],stt:['gemini-3.5-flash-lite','gemini-flash-latest']};
+/* quietly update the model list; a failure changes nothing and shows nothing */
+async function refreshShared(k){
+  try{
+   const m=await discover(k);
+   if(k.prov==='gemini'&&!m.live.length)m.live=SHARED_MODELS.live;
+   k.models=m}catch(e){}
+  k.state='ok'}
+function useShared(key){
+  keys=keys.filter(k=>!k.shared);
+  if(keys.some(k=>k.key===key))return null;
+  const prov=detect(key);
+  const k={id:'shared',shared:true,prov,key,state:'ok',msg:'',models:prov==='gemini'?{...SHARED_MODELS}:null};
+  keys.push(k);return k}
 async function loadSharedKey(){
- const say=t=>{$('sharedInfo').textContent='শেয়ার করা key: '+t};
- try{
-  let key='',seen=false;proxy='';
-  for(const name of['shared-key.txt','Key%20file']){
-   const r=await fetch(siteUrl(name),{cache:'no-store'});if(!r.ok)continue;seen=true;
-   const body=(await r.text()).split('\n').filter(x=>!x.trim().startsWith('#')).join('\n');
-   const link=body.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/i);
-   if(link){proxy=link[0];key=PROXYKEY;break}
-   const found=body.match(/(AIza[\w-]{10,}|AQ\.[\w.-]{10,}|gsk_\w{10,}|sk-or-[\w-]{10,})/);
-   if(found){key=found[1];break}}
-  if(!key)return say(seen?'❌ shared-key.txt পাওয়া গেছে, কিন্তু ভেতরে কোনো key বা workers.dev লিংক নেই।':'❌ ওয়েবসাইটে shared-key.txt ফাইল পাওয়া যায়নি।');
-  if(keys.some(k=>k.key===key))return say('✅ এই key আগে থেকেই যোগ করা আছে।');
-  const k={id:'shared',shared:true,prov:detect(key),key,state:'',models:null};
-  keys.push(k);say('পরীক্ষা হচ্ছে…');await testKey(k);updatePill();if(!$('settings').hidden)renderKeys();
-  say(k.state==='ok'?'✅ চলছে':k.state==='limit'?'⏳ এখন লিমিট শেষ':'❌ ফাইলের key কাজ করছে না: '+(k.msg||''))
- }catch(e){say('❌ ফাইল পড়া যায়নি, ইন্টারনেট দেখুন।')}}
-sharedLoad=loadSharedKey();
+  proxy=SHARED_PROXY;
+  let k=useShared(PROXYKEY);                       // ready before anything is downloaded
+  try{
+   for(const name of['shared-key.txt','Key%20file']){
+    const r=await fetch(siteUrl(name),{cache:'no-store'});if(!r.ok)continue;
+    const body=(await r.text()).split('\n').filter(x=>!x.trim().startsWith('#')).join('\n');
+    const link=body.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/i);
+    if(link){proxy=link[0];break}
+    const found=body.match(/(AIza[\w-]{10,}|AQ\.[\w.-]{10,}|gsk_\w{10,}|sk-or-[\w-]{10,})/);
+    if(found){proxy='';k=useShared(found[1]);break}}
+  }catch(e){}
+  if(k)await refreshShared(k)}
+const sharedLoad=loadSharedKey();
 
 /* ---------- optional special mode: works only while the anna folder is on the site ---------- */
 function loadSpecial(){
