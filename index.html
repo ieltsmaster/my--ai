@@ -154,7 +154,7 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
  <div class="composer">
   <button id="ghBar" hidden></button>
   <div id="tray" hidden></div>
-  <input type="file" id="pickImage" accept="image/*" multiple hidden><input type="file" id="pickVideo" accept="video/*" hidden><input type="file" id="pickFile" multiple hidden>
+  <input type="file" id="pickImage" accept="image/*" multiple hidden><input type="file" id="pickVideo" accept="video/*" hidden><input type="file" id="pickFile" multiple hidden><input type="file" id="pickAudio" accept="audio/*" hidden>
   <button class="ic" id="plusBtn" aria-label="ছবি বা ফাইল যোগ করুন"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   <textarea id="input" rows="1" placeholder="যেকোনো কিছু জিজ্ঞেস করুন"></textarea>
   <button class="ic" id="dictBtn" aria-label="মুখে বলে লিখুন"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
@@ -171,7 +171,7 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 </div>
 
 <div class="page" id="settings" hidden><div class="wrap">
- <div class="top"><h2>সেটিংস <small class="help">সংস্করণ ১৫</small></h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
+ <div class="top"><h2>সেটিংস <small class="help">সংস্করণ ১৬</small></h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
  <div class="box">
   <h3>নতুন API key যোগ করুন</h3>
   <input id="keyInput" type="password" placeholder="এখানে API key পেস্ট করুন" autocomplete="off">
@@ -188,6 +188,11 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
   <div id="sharedInfo" class="help"></div>
   <div id="keys"></div>
   <div class="row"><button class="btn" id="testAll">সবগুলো আবার টেস্ট করুন</button></div>
+ </div>
+ <div class="box">
+  <h3>📊 টোকেন খরচ</h3>
+  <div id="usage"></div>
+  <p class="help">এই ফোন থেকে কত খরচ হয়েছে তা দেখায়। Google বাকি লিমিট জানায় না, তাই AI Studio-তে আপনার দৈনিক লিমিট দেখে ঘরে লিখলে বাকি হিসাব দেখাবে। হিসাব প্রতিদিন দুপুরের দিকে (আমেরিকার রাত ১২টায়) নতুন করে শুরু হয়।</p>
  </div>
  <div class="box">
   <h3>🐙 GitHub সংযোগ</h3>
@@ -480,7 +485,7 @@ You CAN create files and pictures in this app, so never say that you cannot.
 FILES (HTML, code, text, CSV and so on): put the complete file, never shortened, in a fenced block whose first line gives the language and then an English file name, for example \`\`\`html index.html or \`\`\`text notes.txt. The app adds a download button.
 LOGOS, ICONS, DIAGRAMS and simple drawings: write them as a file in a \`\`\`svg name.svg block.
 PHOTOS or artwork: reply with one short sentence and then a block that starts with \`\`\`image and contains only a detailed English description of the picture. The app creates the picture from it.
-VIDEOS: you can make short animated videos (motion graphics, no sound) as one HTML file; the app turns it into a video file. You cannot film realistic AI video, and you cannot make Word, Excel or PDF files; offer HTML, CSV or text instead.`;
+VIDEOS: you can make animated videos (motion graphics) as one HTML file, with the voice recording the user uploads; the app turns it into a video file. You cannot film realistic AI video, and you cannot make Word, Excel or PDF files; offer HTML, CSV or text instead.`;
  return s+(window.VOX_SPECIAL&&chat&&chat.special?window.VOX_SPECIAL.persona:'')}
 const VOICE_RULE=` If and only if the user asks you to change your voice, end your reply with [[voice:NAME]], where NAME is one of: female voices ${FEMALE.join(', ')}; male voices ${MALE.join(', ')}. Never mention this tag.`;
 const VOICE_TAG=/\[\[voice:\s*([A-Za-z]+)\s*\]\]/i;
@@ -502,7 +507,10 @@ You are building something now. Work like an expert senior developer and product
 - Make it feature-rich in ways that fit the request (for example search, filters, dark mode, saving with localStorage, validation, empty states).
 - For real pictures inside a file write src="ai-image:short English description of the photo" (also works in CSS url()); at most 6. The app replaces it with a generated picture. To use the user's uploaded photos write src="my-photo:1", "my-photo:2".
 - When changing an earlier file, output the whole updated file again with the same file name, keeping everything that was not asked to change.
-- For a video: an HTML file with <canvas id="video" width="720" height="1280"> (1280x720 if a wide video is wanted) and a script that sets window.VIDEO={duration:seconds up to 60, draw(t){ /* paint the complete frame for time t in seconds */ }}. Do not write your own animation loop; the app plays and records it. Draw only shapes, text, gradients and ai-image: pictures. Use several scenes, easing and transitions. There is no sound.
+- For a video: an HTML file with <canvas id="video" width="720" height="1280"> (1280x720 if a wide video is wanted) and a script that sets window.VIDEO={duration:seconds, draw(t){ /* paint the complete frame for time t in seconds */ }}. Do not write your own animation loop; the app plays and records it. Draw only shapes, text, gradients and ai-image: pictures. Use several scenes, easing and transitions.
+- If an audio recording is attached: listen to it and write const CUES=[{start,end,text}] from the real speech timing, in seconds. draw(t) shows the scene and caption of the cue at time t, so pictures change exactly with the words. Set duration to the length of the recording. The app plays the recording itself: never create an Audio element or load a sound file.
+- If a reference video is attached: watch it, say in a few lines what its style is (layout, colours, text size, motion, scene timing), then follow that style closely with canvas drawing. You cannot copy filmed footage or people; say so briefly if the reference needs it.
+- Keep all text inside the canvas with margins, wrapping long lines with measureText.
 After the file, say in one or two sentences what you made and how to use it.`;
 const openFence=t=>{let end=null;for(const l of t.split('\n')){if(end){if(end.test(l))end=null}else{const m=l.match(/^\s*(`{3,})/);if(m)end=new RegExp('^\\s*'+m[1]+'`*\\s*$')}}return!!end};
 const CONTINUE='Your answer was cut off in the middle of the file. Continue with the very next line after the last line above. Output only the remaining lines and then the closing fence. Do not repeat earlier lines, do not restart the file, do not open a new code block.';
@@ -753,44 +761,67 @@ async function fillAssets(text){
   try{map.set(f,await readAs(await loadPicture(f.slice(9).trim()),'readAsDataURL'))}catch(e){map.set(f,MISSING);failed++}}
  note(failed?failed+' টা ছবি আনা গেল না। একটু পরে আবার খুলুন।':'',failed?5000:0);
  return text.replace(/ai-image:[^"'`()<>\n]{3,300}/g,f=>map.get(f)||MISSING)}
-/* plays a video page and records it when asked */
+/* plays a video page (with the uploaded recording if there is one) and records it when asked */
 const PLAYER=`<script data-vox-player>(function(){
 function start(){var V=window.VIDEO,c=document.getElementById('video');if(!V||!c||!V.draw)return;
- var d=Math.min(+V.duration||10,60),t0=performance.now(),rec=null;
- c.style.cssText+=';max-width:100%;max-height:92vh;display:block;margin:auto';
- function frame(now){var t=(now-t0)/1000;if(rec&&t>=d){rec.stop();rec=null}
-  try{V.draw(rec?t:t%d)}catch(e){console.error(e)}requestAnimationFrame(frame)}
+ var SND=window.VOX_AUDIO,d=Math.min(+V.duration||10,600),ac=null,buf=null,src=null,rec=null,t0=performance.now(),playing=!SND;
+ c.style.cssText+=';max-width:100%;max-height:'+(SND?'82vh':'92vh')+';display:block;margin:auto';
+ function clock(){return src?ac.currentTime-t0:(performance.now()-t0)/1000}
+ function frame(){var t=playing?clock():0;if(!SND){if(rec&&t>=d){rec.stop();rec=null}else if(!rec)t=t%d}
+  try{V.draw(Math.min(t,d))}catch(e){console.error(e)}requestAnimationFrame(frame)}
  requestAnimationFrame(frame);
- function record(){if(rec)return;try{
-   var type=['video/mp4','video/webm;codecs=vp9','video/webm'].filter(function(x){return MediaRecorder.isTypeSupported(x)})[0];
-   var parts=[],r=new MediaRecorder(c.captureStream(30),{mimeType:type,videoBitsPerSecond:4000000});
+ function stop(){if(src){src.onended=null;try{src.stop()}catch(e){}src=null}playing=!SND;if(rec){var r=rec;rec=null;r.stop()}}
+ function load(){ac=ac||new AudioContext();ac.resume();if(buf)return Promise.resolve();
+  var raw=atob(SND.slice(SND.indexOf(',')+1)),b=new Uint8Array(raw.length);for(var i=0;i<raw.length;i++)b[i]=raw.charCodeAt(i);
+  return ac.decodeAudioData(b.buffer).then(function(x){buf=x;d=x.duration;V.duration=d})}
+ function makeRecorder(stream){
+   var type=['video/mp4','video/webm;codecs=vp9,opus','video/webm'].filter(function(x){return MediaRecorder.isTypeSupported(x)})[0];
+   var parts=[],r=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:4000000});
    r.ondataavailable=function(e){parts.push(e.data)};
    r.onstop=function(){var b=new Blob(parts,{type:type.split(';')[0]});
     if(parent!==window)parent.postMessage({vox:'video',blob:b},'*');
     else{var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='video.'+(type.indexOf('mp4')>0?'mp4':'webm');a.click()}};
-   t0=performance.now();V.draw(0);r.start();rec=r;
-  }catch(e){parent.postMessage({vox:'videofail'},'*')}}
+   return r}
+ function fail(){stop();parent.postMessage({vox:'videofail'},'*')}
+ function playSound(record){stop();load().then(function(){
+   src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);
+   if(record){var dest=ac.createMediaStreamDestination();src.connect(dest);
+    var r=makeRecorder(new MediaStream(c.captureStream(30).getVideoTracks().concat(dest.stream.getAudioTracks())));r.start();rec=r}
+   src.onended=function(){stop()};t0=ac.currentTime;src.start();playing=true}).catch(fail)}
+ function record(){if(rec)return;if(SND)return playSound(true);
+  try{var r=makeRecorder(c.captureStream(30));t0=performance.now();V.draw(0);r.start();rec=r}catch(e){fail()}}
  addEventListener('message',function(e){if(e.data&&e.data.vox==='record')record()});
- if(parent===window){var b=document.createElement('button');b.textContent='⬇ Video';b.style.cssText='position:fixed;right:12px;bottom:12px;padding:10px 16px';b.onclick=record;document.body.appendChild(b)}}
+ function button(text,fn){var b=document.createElement('button');b.textContent=text;b.style.cssText='padding:11px 16px;margin:6px;border:0;border-radius:12px;background:#2f7cf6;color:#fff;font:600 15px sans-serif';b.onclick=fn;bar.appendChild(b)}
+ if(SND||parent===window){var bar=document.createElement('div');bar.style.cssText='position:fixed;left:0;right:0;bottom:4px;text-align:center';document.body.appendChild(bar);
+  if(SND){button('▶ চালান',function(){playSound(false)});button('⏹ থামান',stop)}
+  button('🎬 ভিডিও বানান',record)}}
 if(document.readyState==='complete')start();else addEventListener('load',start)})();<\/script>`;
 const isVideo=text=>/window\.VIDEO\s*=/.test(text)&&/id=["']?video\b/.test(text);
 const addPlayer=text=>{if(!isVideo(text))return text;const i=text.lastIndexOf('</body>');return i<0?text+PLAYER:text.slice(0,i)+PLAYER+text.slice(i)};
 /* generated pages run in a closed box without storage, so give them a temporary one */
 const SHIM=`<script>(function(){['localStorage','sessionStorage'].forEach(function(n){try{window[n].getItem('x')}catch(e){var m={};Object.defineProperty(window,n,{value:{getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}}}})}})})();<\/script>`;
 const withShim=html=>{const m=html.match(/<head[^>]*>|<!doctype[^>]*>/i);return m?html.slice(0,m.index+m[0].length)+SHIM+html.slice(m.index+m[0].length):SHIM+html};
-async function finalText(name,text){return/\.(html?|svg|css)$/i.test(name)?addPlayer(await fillAssets(text)):text}
+function chatAudio(){                   // the latest recording the user attached
+ const d=((chat&&chat.messages)||[]).flatMap(m=>m.files||[]).map(f=>fileData[f.id]).filter(d=>d&&d.b64&&d.mime.startsWith('audio/')).pop();
+ return d?`data:${d.mime};base64,${d.b64}`:''}
+async function finalText(name,text){
+ if(!/\.(html?|svg|css)$/i.test(name))return text;
+ let out=await fillAssets(text);
+ const sound=isVideo(out)&&chatAudio();
+ out=addPlayer(out);
+ return sound?out.replace('<script data-vox-player>',()=>'<script>window.VOX_AUDIO='+JSON.stringify(sound)+'<\/script><script data-vox-player>'):out}
 async function downloadFile(name,text){saveFile(name,textBlob(name,await finalText(name,text)))}
 let art=null;
 async function showArt(tab){
  const a=art,body=$('artBody');
  $('tabView').classList.toggle('on',tab==='view');$('tabCode').classList.toggle('on',tab==='code');
- $('artVideo').hidden=!(tab==='view'&&isVideo(a.text));$('artAgain').hidden=tab!=='view';
+ $('artVideo').hidden=!(tab==='view'&&isVideo(a.text)&&!chatAudio());$('artAgain').hidden=tab!=='view';
  if(tab==='code'){                     // the code can be edited by hand here
   const t=document.createElement('textarea');t.value=a.text;t.spellcheck=false;t.setAttribute('autocapitalize','off');t.setAttribute('aria-label','কোড');
   t.oninput=()=>a.text=t.value;body.replaceChildren(t);return}
  body.textContent='';
  const html=await finalText(a.name,a.text);if(art!==a||!$('tabView').classList.contains('on'))return;
- const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts allow-modals allow-forms');  // no access to this app or its keys
+ const f=document.createElement('iframe');f.setAttribute('sandbox','allow-scripts allow-modals allow-forms');f.allow='autoplay';  // no access to this app or its keys
  f.srcdoc=/<svg[\s>]/i.test(html)&&!/<html/i.test(html)?'<style>body{margin:0}svg{max-width:100%;height:auto}</style>'+html:withShim(html);
  body.replaceChildren(f)}
 /* hand edits go back into the chat, so the next request starts from them */
@@ -1002,8 +1033,9 @@ async function addFiles(list){
  }
  renderTray()}
 
-async function generate(mine,onFail){
- busy=true;mainIcon();
+async function generate(mine,onFail,retried){
+ busy=true;mainIcon();keepAlive(true);leftWhileBusy=document.hidden;store.set('job',{id:mine.id,t:Date.now()});
+ let again=false;
  const out=bubble({role:'ai',text:''});out.c.textContent=isBuild(mine.messages)?'🛠️ ভেবে তৈরি করছি, একটু সময় লাগতে পারে…':'●';scrollDown();
  chatAbort=new AbortController();let partial='';
  const done=text=>{const msg={role:'ai',text};mine.messages.push(msg);saveChats();out.c.innerHTML=md(text);showCreator(out.c,text);actions(out.d,msg);drawPictures(out.c);addZip(out.c);return msg};
@@ -1020,8 +1052,10 @@ async function generate(mine,onFail){
   if(cfg.autoRead){const b=out.d.querySelector('[aria-label="পড়ে শোনাও"]');if(b)toggleSpeak(b,answer)}
  }catch(e){
   if(chatAbort.signal.aborted)done(partial||'থামানো হয়েছে।');
+  else if(leftWhileBusy&&!retried&&!(gh&&ghOn)){again=true;out.d.remove()}
   else onFail(e,out)
- }finally{busy=false;chatAbort=null;mainIcon()}}
+ }finally{busy=false;chatAbort=null;mainIcon();keepAlive(false);store.set('job',null)}
+ if(again){store.set('job',{id:mine.id,t:Date.now()});await whenVisible();if(!busy&&chat===mine)await generate(mine,onFail,true)}}
 
 async function send(){
  if(dict)await dict.stop();
@@ -1254,7 +1288,7 @@ function renderKeys(){
   b('↓ পরে',()=>{keys.splice(i+1,0,keys.splice(i,1)[0]);saveKeys();renderKeys()},i===own.length-1);
   b('মুছুন',()=>{if(!confirm('এই key মুছবেন?'))return;keys=keys.filter(x=>x!==k);saveKeys();renderKeys();updatePill()});
     d.append(title,st,info,row);box.appendChild(d)})}
-function openSettings(){$('drawerShade').hidden=true;$('settings').hidden=false;renderKeys()}
+function openSettings(){$('drawerShade').hidden=true;$('settings').hidden=false;renderKeys();renderUsage()}
 async function addKey(){
  const value=$('keyInput').value.trim(),msg=$('addMsg');
  if(!value){msg.textContent='আগে key পেস্ট করুন।';return}
@@ -1502,6 +1536,85 @@ async function loadSharedKey(){
   if(k)await refreshShared(k)}
 const sharedLoad=loadSharedKey();
 
+/* ---------- token usage per key (counted on this device) ---------- */
+const usageDay=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Los_Angeles'});
+let usage=store.get('usage',{}),limits=store.get('limits',{});
+const live429={};                       // what a company itself says is left
+function addUsage(k,model,inp,out,req){
+ const u=usage[k.id]||(usage[k.id]={all:0,allReq:0,days:{}}),day=usageDay();
+ const d=u.days[day]||(u.days[day]={req:0,in:0,out:0,models:{}});
+ d.req+=req;d.in+=inp;d.out+=out;u.allReq+=req;u.all+=inp+out;
+ if(model)d.models[model]=(d.models[model]||0)+inp+out;
+ Object.keys(u.days).sort().slice(0,-7).forEach(x=>delete u.days[x]);
+ store.set('usage',usage);
+ if(!$('settings').hidden&&!$('usage').contains(document.activeElement))renderUsage()}
+function readUsage(j){
+ const u=j&&(j.usageMetadata||j.usage||(j.x_groq&&j.x_groq.usage));if(!u)return null;
+ const inp=u.promptTokenCount||u.prompt_tokens||u.input_tokens||0;
+ const out=(u.candidatesTokenCount||u.responseTokenCount||u.completion_tokens||u.output_tokens||0)+(u.thoughtsTokenCount||0);
+ return inp||out?[inp,out]:null}
+function usageFrom(text){
+ let last=null;
+ const take=s=>{try{const j=JSON.parse(s);(Array.isArray(j)?j:[j]).forEach(x=>last=readUsage(x)||last)}catch(e){}};
+ if(/^\s*(data|event):/.test(text))text.split('\n').forEach(l=>{if(l.startsWith('data:')&&l.includes('usage'))take(l.slice(5))});else take(text);
+ return last||[0,0]}
+const fetchBeforeCount=window.fetch;
+window.fetch=async(url,opt)=>{
+ const r=await fetchBeforeCount(url,opt);
+ try{
+  const h=(opt&&opt.headers)||{},key=h['x-goog-api-key']||h['x-api-key']||(h.Authorization||'').replace(/^Bearer /,'');
+  const k=key&&keys.find(x=>x.key===key);
+  if(k&&opt.method==='POST'&&r.ok){
+   const left=r.headers.get('x-ratelimit-remaining-tokens');if(left)live429[k.id]=left;
+   const model=(String(url).match(/models\/([^:/?]+)/)||[])[1]||(()=>{try{return JSON.parse(opt.body).model}catch(e){return''}})();
+   r.clone().text().then(t=>addUsage(k,model,...usageFrom(t),1),()=>addUsage(k,model,0,0,1))}
+ }catch(e){}
+ return r};
+const SocketBeforeCount=window.WebSocket;
+window.WebSocket=class extends SocketBeforeCount{
+ constructor(url,p){
+  p===undefined?super(url):super(url,p);
+  const key=decodeURIComponent((String(url).match(/[?&]key=([^&]+)/)||[])[1]||''),k=keys.find(x=>x.key===key);
+  if(!k)return;
+  let counted=false;
+  this.addEventListener('message',async e=>{try{
+   const t=typeof e.data==='string'?e.data:e.data instanceof Blob?await e.data.text():new TextDecoder().decode(e.data);
+   if(!t.includes('usageMetadata'))return;
+   const u=readUsage(JSON.parse(t));if(u){addUsage(k,'live',u[0],u[1],counted?0:1);counted=true}
+  }catch(x){}})}};
+const num=n=>Math.round(n).toLocaleString('bn-BD');
+function renderUsage(){
+ const box=$('usage');box.textContent='';
+ const line=(d,text,cls='help')=>{const p=document.createElement('div');p.className=cls;p.textContent=text;d.appendChild(p)};
+ keys.forEach((k,i)=>{
+  const d=document.createElement('div');d.className='key';
+  const u=usage[k.id]||{all:0,allReq:0,days:{}},t=u.days[usageDay()]||{req:0,in:0,out:0,models:{}},used=t.in+t.out;
+  line(d,k.shared?'অ্যাপের নিজের key (শেয়ার করা)':`${PROVIDERS[k.prov].name} · …${k.key.slice(-4)}`,'st');
+  line(d,`আজ: ${num(used)} টোকেন (পাঠানো ${num(t.in)}, পাওয়া ${num(t.out)}) · ${num(t.req)} বার অনুরোধ`);
+  Object.entries(t.models).sort((a,b)=>b[1]-a[1]).forEach(([m,n])=>line(d,`• ${m}: ${num(n)}`));
+  line(d,`মোট: ${num(u.all)} টোকেন · ${num(u.allReq)} বার`);
+  if(limits[k.id]){const left=Math.max(0,limits[k.id]-used),bar=document.createElement('progress');bar.max=limits[k.id];bar.value=Math.min(used,limits[k.id]);bar.style.width='100%';d.appendChild(bar);line(d,`আজ বাকি (আনুমানিক): ${num(left)} টোকেন`,left?'ok':'bad')}
+  if(live429[k.id])line(d,'কোম্পানি বলছে, এই মিনিটে বাকি: '+num(+live429[k.id]));
+  if(k.state==='limit')line(d,'⚠️ এখন লিমিট শেষ, একটু পরে আবার চলবে।','wait');
+  const inp=document.createElement('input');inp.type='number';inp.min='0';inp.placeholder='দৈনিক টোকেন লিমিট (ঐচ্ছিক)';inp.value=limits[k.id]||'';
+  inp.onchange=()=>{limits[k.id]=Math.max(0,+inp.value||0);store.set('limits',limits);renderUsage()};
+  d.appendChild(inp);box.appendChild(d)});
+ if(!keys.length)line(box,'এখনো কোনো key নেই।')}
+
+/* ---------- keep working after leaving the app ---------- */
+let leftWhileBusy=false;
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)leftWhileBusy=true});
+function keepAlive(on){try{window.AndroidApp&&AndroidApp.working&&AndroidApp.working(on)}catch(e){}}
+const whenVisible=()=>new Promise(r=>{if(!document.hidden)return r();const f=()=>{if(!document.hidden){document.removeEventListener('visibilitychange',f);r()}};document.addEventListener('visibilitychange',f)});
+function resumeJob(){                   // the app was closed before the answer arrived
+ const job=store.get('job',null);if(!job||busy)return;
+ store.set('job',null);
+ const c=chats.find(x=>x.id===job.id),last=c&&c.messages[c.messages.length-1];
+ if(!last||last.role!=='user'||c.special||Date.now()-job.t>1800000)return;
+ if(last.files){note('আগের কাজটা শেষ হয়নি। ফাইলটা আবার যোগ করে পাঠান।');return}
+ chat=c;renderChat();note('আগের অসমাপ্ত কাজটা আবার শুরু করছি…');
+ generate(c,(e,out)=>{out.c.textContent='⚠️ '+e.message})}
+
 /* ---------- optional special mode: works only while the anna folder is on the site ---------- */
 function loadSpecial(){
  const x=document.createElement('script');x.src=siteUrl('anna/anna.js');x.onerror=()=>x.remove();document.head.appendChild(x)}
@@ -1541,14 +1654,15 @@ $('muteBtn').onclick=()=>{
  if(c.muted){c.utt.flush();if(c.mode==='native'&&c.ready)c.ws.send(JSON.stringify({realtimeInput:{audioStreamEnd:true}}))}
  liveState(c.muted?'মাইক বন্ধ':'শুনছি… বলুন')};
 $('orb').onclick=()=>{const c=call;if(c&&c.mode==='step'&&!c.listening){c.turn++;c.abort&&c.abort.abort();stopAudio();$('orb').classList.remove('think');connectNative(c)}else stopAudio()};
-$('plusBtn').onclick=e=>popup(e.currentTarget,[[ghOn?'🐙 GitHub কাজ বন্ধ করুন':'🐙 GitHub-এ কাজ করুন',()=>ghToggle(!ghOn)],['🖼️ ছবি',()=>$('pickImage').click()],['🎬 ভিডিও',()=>$('pickVideo').click()],['📎 ফাইল',()=>$('pickFile').click()]]);
-['pickImage','pickVideo','pickFile'].forEach(id=>$(id).onchange=async e=>{await addFiles(e.target.files);e.target.value=''});
+$('plusBtn').onclick=e=>popup(e.currentTarget,[[ghOn?'🐙 GitHub কাজ বন্ধ করুন':'🐙 GitHub-এ কাজ করুন',()=>ghToggle(!ghOn)],['🖼️ ছবি',()=>$('pickImage').click()],['🎬 ভিডিও',()=>$('pickVideo').click()],['🎵 অডিও',()=>$('pickAudio').click()],['📎 ফাইল',()=>$('pickFile').click()]]);
+['pickImage','pickVideo','pickFile','pickAudio'].forEach(id=>$(id).onchange=async e=>{await addFiles(e.target.files);e.target.value=''});
 $('moreBtn').onclick=e=>popup(e.currentTarget,[['⚙️ সেটিংস',openSettings],['📤 চ্যাট শেয়ার',()=>chat?shareText(chat.messages.map(m=>(m.role==='ai'?'AI: ':'আমি: ')+m.text).join('\n\n')):note('এখনো কোনো চ্যাট নেই')],['🗑 এই চ্যাট মুছুন',()=>{if(!chat||!confirm('এই চ্যাট মুছবেন?'))return;if(chatAbort)chatAbort.abort();stopAudio();chats=chats.filter(c=>c!==chat);chat=null;saveChats();renderChat()}]]);
 /* show the creator's photo on the live screen too */
 new MutationObserver(()=>{const c=$('cap');if(CREATOR.test(c.textContent)&&!c.querySelector('.creator')){c.appendChild(creatorCard());c.scrollTop=c.scrollHeight}}).observe($('cap'),{childList:true,subtree:true,characterData:true});
 addEventListener('pagehide',endLive);
 keys.forEach(k=>{if(k.state==='testing'||k.state==='limit')k.state=k.models?'ok':'bad'});
 renderChat();mainIcon();updatePill();
+sharedLoad.then(resumeJob);
 if(location.hostname==='appassets.androidplatform.net'&&!(window.AndroidApp&&AndroidApp.save))note('এই APK পুরনো, তাই আপলোড/ডাউনলোড চলবে না। নতুন apk কোড দিয়ে আবার বানান।',20000);
 if(!window.isSecureContext)note('মাইক চালাতে অ্যাপটা https ঠিকানায় রাখতে হবে। চ্যাট এখানেও চলবে।',12000);
 </script>
