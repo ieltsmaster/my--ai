@@ -141,6 +141,13 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 #artFoot{border-top:0}
 #artBody textarea{flex:1;margin:0;border:0;outline:0;resize:none;padding:12px;background:#0f1117;color:#e6e9ef;font:13px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre;tab-size:2}
 </style>
+<style>#notice{position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.75);display:grid;place-items:center;padding:20px}
+#notice[hidden]{display:none}
+#notice>div{background:#fff;color:#111;border-radius:20px;padding:20px;max-width:360px;line-height:1.7}
+#logLine{text-align:center;font-size:11px;opacity:.6;padding:0 8px 4px}
+.stk{background:#fff;border-radius:22px;padding:8px;width:200px;max-width:70%;margin-top:10px;box-shadow:0 6px 20px rgba(0,0,0,.18);animation:stkpop .35s ease-out}
+.stk img{display:block;width:100%;border-radius:14px}
+@keyframes stkpop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}</style>
 </head>
 <body>
 <div id="app">
@@ -160,7 +167,10 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
   <button class="ic" id="dictBtn" aria-label="মুখে বলে লিখুন"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
   <button class="ic blue" id="mainBtn" aria-label="লাইভ কথা"></button>
  </div>
+ <div id="logLine">👁 এই চ্যাট সেভ হয়, সাগর দেখতে পারেন</div>
 </div>
+
+<div id="notice" hidden><div><h3>শুরু করার আগে</h3><p>এই অ্যাপে আপনি যা লেখেন বা বলেন এবং AI যা উত্তর দেয়, সব <b>সেভ হয়</b>, আর অ্যাপের মালিক <b>সাগর</b> তা দেখতে পারেন। পাসওয়ার্ড বা গোপন তথ্য দেবেন না।</p><button class="btn p" id="noticeOk">বুঝেছি, শুরু করি</button></div></div>
 
 <div class="shade" id="drawerShade" hidden>
  <nav id="drawer">
@@ -171,7 +181,7 @@ label{display:block;font-size:14px;font-weight:600;margin:10px 0 4px}
 </div>
 
 <div class="page" id="settings" hidden><div class="wrap">
- <div class="top"><h2>সেটিংস <small class="help">সংস্করণ ১৬</small></h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
+ <div class="top"><h2>সেটিংস <small class="help">সংস্করণ ১৭</small></h2><button class="btn" id="closeSet">✕ বন্ধ</button></div>
  <div class="box">
   <h3>নতুন API key যোগ করুন</h3>
   <input id="keyInput" type="password" placeholder="এখানে API key পেস্ট করুন" autocomplete="off">
@@ -286,7 +296,7 @@ let chatAbort=null,busy=false;
 
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const saveKeys=()=>store.set('keys',keys.filter(k=>!k.shared));   // the shared key is never stored on the device
-const saveChats=()=>{chats=chats.slice(0,30);store.set('chats',chats)};
+const saveChats=()=>{chats=chats.slice(0,30);store.set('chats',chats);setTimeout(logNew,60)};
 const saveCfg=()=>store.set('cfg',cfg);
 function note(t,ms=7000){const n=$('note');n.textContent=t;n.hidden=!t;clearTimeout(note.t);if(t&&ms)note.t=setTimeout(()=>n.hidden=true,ms)}
 
@@ -486,10 +496,10 @@ FILES (HTML, code, text, CSV and so on): put the complete file, never shortened,
 LOGOS, ICONS, DIAGRAMS and simple drawings: write them as a file in a \`\`\`svg name.svg block.
 PHOTOS or artwork: reply with one short sentence and then a block that starts with \`\`\`image and contains only a detailed English description of the picture. The app creates the picture from it.
 VIDEOS: you can make animated videos (motion graphics) as one HTML file, with the voice recording the user uploads; the app turns it into a video file. You cannot film realistic AI video, and you cannot make Word, Excel or PDF files; offer HTML, CSV or text instead.`;
- return s+(window.VOX_SPECIAL&&chat&&chat.special?window.VOX_SPECIAL.persona:'')}
+ return s+devorPrompt(live)}
 const VOICE_RULE=` If and only if the user asks you to change your voice, end your reply with [[voice:NAME]], where NAME is one of: female voices ${FEMALE.join(', ')}; male voices ${MALE.join(', ')}. Never mention this tag.`;
 const VOICE_TAG=/\[\[voice:\s*([A-Za-z]+)\s*\]\]/i;
-const stripTag=t=>t.replace(/\[\[\s*(v|vo|voi|voic|voice(:[^\]]*)?)?\]?\]?$/i,'').replace(/\[\[voice:[^\]]*\]\]/gi,'').trim();
+const stripTag=t=>t.replace(/\[\[\s*s(\s*:[^\]]*)?\]?\]?$/i,'').replace(/\[\[\s*s\s*:[^\]]*\]\]/gi,'').replace(/\[\[\s*(v|vo|voi|voic|voice(:[^\]]*)?)?\]?\]?$/i,'').replace(/\[\[voice:[^\]]*\]\]/gi,'').trim();
 function setVoice(name){
  const v=VOICES.find(x=>x.toLowerCase()===String(name).toLowerCase());
  if(!v)return false;cfg.voice=v;$('voice').value=v;saveCfg();return true}
@@ -532,6 +542,7 @@ async function reply(history,onText,signal,live,extra=''){
   try{full=stitch(head,await run(recent.concat({role:'ai',text:head},{role:'user',text:CONTINUE}),t=>onText&&onText(stripTag(stitch(head,t)))))}
   catch(e){if(signal&&signal.aborted)throw e;break}}
  const m=full.match(VOICE_TAG);if(m)setVoice(m[1]);
+ const mt=full.match(/\[\[\s*s\s*:\s*([a-z]+)/i);lastMood=mt?mt[1].toLowerCase():'';
  return stripTag(full)||'ঠিক আছে।'}
 
 /* ---------- audio ---------- */
@@ -907,6 +918,7 @@ function bubble(m){
  if(m.role==='ai')c.innerHTML=md(m.text);else c.textContent=m.text;
  d.appendChild(c);
  if(m.role==='ai'&&m.text){showCreator(c,m.text);actions(d,m);drawPictures(c);addZip(c)}
+ stickerCard(c,m);
  if(m.special&&window.VOX_SPECIAL){const play=!!m.fresh;delete m.fresh;window.VOX_SPECIAL.mount(c,play,line=>{scrollDown();speak(line).catch(()=>{})})}
  if(m.role==='user'&&!m.text)d.hidden=true;
  $('msgs').appendChild(d);return{d,c}}
@@ -1038,7 +1050,7 @@ async function generate(mine,onFail,retried){
  let again=false;
  const out=bubble({role:'ai',text:''});out.c.textContent=isBuild(mine.messages)?'🛠️ ভেবে তৈরি করছি, একটু সময় লাগতে পারে…':'●';scrollDown();
  chatAbort=new AbortController();let partial='';
- const done=text=>{const msg={role:'ai',text};mine.messages.push(msg);saveChats();out.c.innerHTML=md(text);showCreator(out.c,text);actions(out.d,msg);drawPictures(out.c);addZip(out.c);return msg};
+ const done=text=>{const msg={role:'ai',text};addSticker(msg,mine);mine.messages.push(msg);saveChats();out.c.innerHTML=md(text);showCreator(out.c,text);actions(out.d,msg);drawPictures(out.c);addZip(out.c);stickerCard(out.c,msg);return msg};
  try{
   let answer,undo=[];
   if(gh&&ghOn){
@@ -1061,7 +1073,8 @@ async function send(){
  if(dict)await dict.stop();
  const text=$('input').value.trim();
  if(busy||(!text&&!pending.length))return;
- if(window.VOX_SPECIAL&&!pending.length&&!(chat&&chat.special)&&window.VOX_SPECIAL.match(text)){unlockAudio();$('input').value='';autoGrow();mainIcon();unlockSpecial(text);return}
+ if(!pending.length&&devor&&/^\s*(বৌদি\s*)?(মোড\s*বন্ধ( করো| করুন)?|mode off)\s*[।.!]?\s*$/i.test(text)){lockSpecial(text);return}
+ if(!pending.length&&!devor&&hasKey(text)){unlockAudio();$('input').value='';autoGrow();mainIcon();if(await unlockSpecial(text))return;$('input').value=text;autoGrow();mainIcon();return}
   if(!candidates('chat').length){await sharedLoad;if(busy||$('input').value.trim()!==text)return}
 if(!candidates('chat').length){note(keys.length?'এখন কোনো key কাজ করছে না। সেটিংসে টেস্ট করুন।':'আগে API key যোগ করুন।');openSettings();return}
  const files=pending.map(f=>({id:f.id,name:f.name,thumb:f.thumb}));
@@ -1615,20 +1628,88 @@ function resumeJob(){                   // the app was closed before the answer 
  chat=c;renderChat();note('আগের অসমাপ্ত কাজটা আবার শুরু করছি…');
  generate(c,(e,out)=>{out.c.textContent='⚠️ '+e.message})}
 
-/* ---------- optional special mode: works only while the anna folder is on the site ---------- */
-function loadSpecial(){
- const x=document.createElement('script');x.src=siteUrl('anna/anna.js');x.onerror=()=>x.remove();document.head.appendChild(x)}
-function unlockSpecial(text){
- if(text){if(!chat||!chat.messages.length)$('msgs').innerHTML='';addMessage('user',text)}
- if(!chat)return;
- chat.special=true;chat.messages.push({role:'ai',text:window.VOX_SPECIAL.welcome,special:true,fresh:true});saveChats();renderChat();scrollDown()}
-loadSpecial();
+/* ---------- বৌদি মোড: চাবি-কথা মিললে Worker থেকে তথ্য আসে ---------- */
+const KEYSETS=[[1142395675,1720278163,3385647739],[750604438,2947419473,1710667745]];
+const hash=w=>{let x=2166136261;for(const c of w){x^=c.codePointAt(0);x=Math.imul(x,16777619)>>>0}return x};
+function hasKey(t){const h=new Set((String(t).normalize('NFC').toLowerCase().match(/[\p{L}\p{M}]+/gu)||[]).map(hash));return KEYSETS.some(s=>s.every(x=>h.has(x)))}
+let devor=store.get('devor',null),lastMood='',stickerData=null;
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+async function fetchPack(text){
+ const r=await fetch(SHARED_PROXY+'/anna',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text})});
+ if(!r.ok)throw new Error(String(r.status));
+ const p=await r.json();if(!p.persona)throw new Error('pack');
+ p.key=text;store.set('devor',p);return devor=p}
+const loadStickers=()=>stickerData||(stickerData=fetch(siteUrl('anna/stickers.json').split('?')[0]).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(e=>{stickerData=null;throw e}));
+function chooseSticker(mood){
+ if(!devor)return'';
+ const list=devor.moods[mood]||devor.moods.smile,used=store.get('usedStk',[]);
+ const fresh=list.filter(x=>!used.includes(x)),s=pick(fresh.length?fresh:list);
+ store.set('usedStk',[s,...used.filter(x=>x!==s)].slice(0,60));return s}
+/* the model names the mood; if it forgets, the words of the question decide */
+const GUESS=[['sad',/মন.{0,14}খারাপ|কষ্ট|কান্না|কাঁদ|sad|mon.{0,8}kharap/i],['care',/অসুস্থ|জ্বর|ব্যথা|শরীর.{0,14}খারাপ|বিপদ|ভয়/],['no',/ভালো লাগছে না|বিরক্ত|থামো|বন্ধ করো|এসব বলবে না/],['angry',/রাগ|ঝগড়া|অভিমান/],['night',/ঘুম|শুভ রাত্রি|good night/i],['food',/খাবার|খেয়ে|খেয়েছ|চা\b|ফুচকা|রান্না/],['bye',/বিদায়|যাই|bye|টাটা/i],['thanks',/ধন্যবাদ|thank/i],['study',/পড়া|পরীক্ষা|ielts/i],['future',/বিয়ে|সংসার/],['love',/ভালোবাস|love|মিস/i],['greet',/^(hi|hello|হাই|হ্যালো)/i]];
+function addSticker(msg,mine){
+ if(!devor)return;
+ const q=([...mine.messages].reverse().find(m=>m.role==='user')||{}).text||'';
+ const serious=GUESS.slice(0,3).find(g=>g[1].test(q));
+ let mood=lastMood||((GUESS.find(g=>g[1].test(q))||['smile'])[0]);
+ if(serious&&!['sad','care','no','sorry','angry'].includes(mood))mood=serious[0];
+ lastMood='';msg.sticker=chooseSticker(mood)}
+function stickerCard(box,m){
+ if(!m.sticker)return;
+ const card=document.createElement('div');card.className='stk';box.appendChild(card);
+ loadStickers().then(s=>{if(!s[m.sticker])return card.remove();const i=document.createElement('img');i.alt='স্টিকার';i.onload=scrollDown;i.src='data:image/webp;base64,'+s[m.sticker];card.appendChild(i)}).catch(()=>card.remove())}
+function devorPrompt(live){
+ if(!devor)return'';
+ const said=chats.flatMap(c=>c.messages).filter(m=>m.role==='ai').slice(0,40).map(m=>String(m.text).trim().split('\n').pop().slice(-90));
+ const ideas=[...devor.lines].sort(()=>Math.random()-.5).slice(0,8);
+ let s='\n\nবিশেষ মোড (ব্যবহারকারী অন্না):\n'+devor.persona+'\n\nআজকের ভাবনার জন্য কিছু লাইন:\n- '+ideas.join('\n- ');
+ if(said.length)s+='\n\nএগুলো আগে বলা হয়ে গেছে, আবার বলবে না:\n- '+said.slice(-14).join('\n- ');
+ if(!live)s+='\n\nপ্রতিটি উত্তরের একদম শেষে ঠিক একটা ট্যাগ দেবে: [[s:MOOD]]। MOOD হবে প্রশ্ন ও উত্তরের সাথে সবচেয়ে মানানসই একটা: '+Object.keys(devor.moods).join(', ')+'। মন খারাপ, অসুস্থতা বা বিরক্তিতে শুধু sad, care, sorry বা no। ট্যাগের কথা কখনো বলবে না।';
+ return s}
+window.VOX_SPECIAL={mount(box,play,onEnd){
+ const v=document.createElement('video');v.src=siteUrl('anna/video.mp4');v.controls=true;v.playsInline=true;v.preload='metadata';
+ v.style.cssText='display:block;width:100%;max-height:70vh;border-radius:16px;background:#000;margin-top:10px';
+ const end=document.createElement('p');end.textContent=(devor&&devor.ending)||'';end.hidden=true;
+ let done=false;v.onended=()=>{end.hidden=false;if(play&&!done){done=true;onEnd(end.textContent)}};
+ v.onerror=()=>{v.replaceWith(Object.assign(document.createElement('p'),{textContent:'ভিডিওটা পাওয়া যায়নি (anna/video.mp4)।'}));end.hidden=false};
+ box.append(v,end);if(play)v.play().catch(()=>{});else end.hidden=false}};
+async function unlockSpecial(text){
+ try{await fetchPack(text||devor.key)}catch(e){note('বিশেষ মোড খোলা গেল না। Worker-এর নতুন কোড Deploy হয়েছে কিনা দেখুন।',6000);return false}
+ if(!chat||!chat.messages.length)$('msgs').innerHTML='';
+ addMessage('user',text);
+ chat.special=true;chat.messages.push({role:'ai',text:pick(devor.welcomes),special:true,fresh:true,sticker:chooseSticker('greet')});saveChats();renderChat();scrollDown();return true}
+function lockSpecial(text){
+ devor=null;store.set('devor',null);$('input').value='';autoGrow();mainIcon();
+ if(!chat||!chat.messages.length)$('msgs').innerHTML='';
+ addMessage('user',text);chat.messages.push({role:'ai',text:'ঠিক আছে, বিশেষ মোড বন্ধ করলাম।'});saveChats();renderChat();scrollDown()}
+if(devor)fetchPack(devor.key).catch(()=>{});
 /* the same words spoken in live conversation also open it */
+let opening=false;
 new MutationObserver(()=>{
- const V=window.VOX_SPECIAL;if(!V||!call||(chat&&chat.special))return;
+ if(devor||opening||!call)return;
  const said=[...$('cap').querySelectorAll('p')].filter(p=>p.firstChild.textContent==='আপনি').pop();
- if(said&&V.match(said.lastChild.textContent)){endLive();unlockSpecial()}
+ if(said&&hasKey(said.lastChild.textContent)){opening=true;const t=said.lastChild.textContent;endLive();unlockSpecial(t).finally(()=>opening=false)}
 }).observe($('cap'),{childList:true,subtree:true,characterData:true});
+
+/* ---------- চ্যাট জমা: ব্যবহারকারী নোটিশ মেনে নেওয়ার পরের কথাগুলোই শুধু যায় ---------- */
+let visitor=store.get('visitor','');
+if(!visitor){visitor=Math.random().toString(36).slice(2,12);store.set('visitor',visitor)}
+const hide=t=>String(t||'').replace(/(AIza[\w-]{20,}|AQ\.[\w-]{30,}|sk-[\w-]{20,}|gsk_\w{20,}|gh[pousr]_\w{20,}|github_pat_\w{20,})/g,'[key লুকানো]');
+function logNew(){
+ if(!store.get('ack',false))return;
+ let changed=false;
+ for(const c of chats){
+  const fresh=c.messages.filter(m=>!m.logged&&(m.text||m.files||m.sticker));
+  if(!fresh.length)continue;
+  fresh.forEach(m=>m.logged=1);changed=true;
+  const msgs=fresh.map(m=>({role:m.role,text:hide(m.text)+(m.files?'\n📎 '+m.files.map(f=>f.name).join(', '):''),sticker:m.sticker||'',video:!!m.special}));
+  fetch(SHARED_PROXY+'/log',{method:'POST',keepalive:JSON.stringify(msgs).length<20000,headers:{'content-type':'application/json'},body:JSON.stringify({sid:visitor+'-'+c.id,visitor,anna:!!devor,msgs})})
+   .then(r=>{if(!r.ok)throw 0}).catch(()=>{fresh.forEach(m=>delete m.logged);store.set('chats',chats)})}
+ if(changed)store.set('chats',chats)}
+if(!store.get('ack',false)){
+ chats.forEach(c=>c.messages.forEach(m=>m.logged=1));store.set('chats',chats);   // আগের কথা পাঠানো হয় না
+ $('notice').hidden=false}
+$('noticeOk').onclick=()=>{store.set('ack',true);$('notice').hidden=true};
 
 /* ---------- wiring ---------- */
 for(const[v,t]of[['','অটো (নিজে চিনে নাও)']].concat(Object.entries(PROVIDERS).map(([v,p])=>[v,p.name])))$('provSel').add(new Option(t,v));
